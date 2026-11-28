@@ -2,6 +2,7 @@
 import {INTERVAL,MAX_ATTEMPTS,WINDOW} from './cloud-retry.js';
 const validTime=n=>Number.isSafeInteger(n)&&n>=0;
 const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
+const jobId=v=>typeof v==='string'&&/^ocid1\.ormjob\.oc1\.eu-stockholm-1\.[a-z0-9]{1,200}$/.test(v);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const scopeOk=v=>typeof v==='string'&&/^[\w.-]+\/[\w.-]+$/.test(v);
 const terminal=new Set(['succeeded','stopped','blocked','exhausted']);
@@ -34,7 +35,7 @@ export function cloudTransition(s,event,now){
  }
  // An acknowledgement binds the exact persisted intent. It is not a permission to submit.
  if(event.type==='ack'){
-  if(s.phase!=='intent'||event.token!==s.intent?.token||!token(event.job)||event.job===s.plan?.job)fail();
+  if(s.phase!=='intent'||event.token!==s.intent?.token||!jobId(event.job)||event.job===s.plan?.job)fail();
   return {...n,phase:'job_pending',job:event.job};
  }
  if(event.type==='ambiguous'){
@@ -42,7 +43,7 @@ export function cloudTransition(s,event,now){
   return {...n,phase:'reconcile_required',nextAt:null};
  }
  if(event.type==='reconcile'){
-  if(s.phase!=='reconcile_required'||event.token!==s.intent?.token||event.exactBindingVerified!==true||!token(event.job)||event.job===s.plan?.job)fail();
+  if(s.phase!=='reconcile_required'||event.token!==s.intent?.token||event.exactBindingVerified!==true||!jobId(event.job)||event.job===s.plan?.job)fail();
   return {...n,phase:'job_pending',job:event.job};
  }
  if(event.type==='result'){
