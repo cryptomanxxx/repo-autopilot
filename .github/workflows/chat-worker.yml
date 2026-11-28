@@ -28,6 +28,11 @@ jobs:
           node-version: 22
       - run: npm test
       - run: npx --yes wrangler@${WRANGLER_VERSION} deploy --dry-run --outdir "$RUNNER_TEMP/worker" --config worker/wrangler.jsonc
+      - name: Qualify isolated cloud reference bundle (no deployment)
+        run: |
+          node worker/scripts/cloud-local-config.mjs
+          npx --yes wrangler@${WRANGLER_VERSION} deploy --dry-run --outdir "$RUNNER_TEMP/cloud-reference" --config worker/wrangler.cloud-local.json
+          rm worker/wrangler.cloud-local.json
   deploy:
     needs: build
     if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
