@@ -17,19 +17,27 @@ function publicDer(pem){
 export async function qualifyWorkerKey(env,repository){
  const preflight=ociReadPreflight(env,repository);
  const result={state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false};
- if(preflight.blockers.some(x=>!permanent.includes(x)))return result;
+ const fail=diagnostic=>({...result,diagnostic});
+ if(preflight.blockers.some(x=>!permanent.includes(x)))return fail('scope_not_qualified');
+ const pem=env.OCI_READ_PRIVATE_KEY;
+ if(typeof pem!=='string'||pem.length===0)return fail('secret_missing');
+ if(pem.length>16000||!/^-----BEGIN PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PRIVATE KEY-----\s*$/.test(pem))return fail('pem_format_invalid');
+ let stage='private_import_failed';
  try{
-  const pem=env.OCI_READ_PRIVATE_KEY;
   const key=await importOciKey(pem);
-  if(key.algorithm.modulusLength<2048||key.algorithm.modulusLength>4096)return result;
+  if(key.algorithm.modulusLength<2048||key.algorithm.modulusLength>4096)return fail('rsa_size_unsupported');
+  stage='public_der_failed';
   const der=publicDer(pem);
-  // Cloudflare WebCrypto supports MD5 for compatibility; used only as OCI identifier.
+  stage='fingerprint_digest_failed';
+  // MD5 is an OCI public-key identifier, never a security signature.
   const fp=Array.from(new Uint8Array(await crypto.subtle.digest('MD5',der)),x=>x.toString(16).padStart(2,'0')).join(':');
-  if(fp!==env.OCI_READ_FINGERPRINT)return result;
+  if(fp!==env.OCI_READ_FINGERPRINT)return fail('fingerprint_mismatch');
+  stage='public_import_failed';
   const pub=await crypto.subtle.importKey('spki',der,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
   const challenge=new TextEncoder().encode('repo-autopilot offline OCI key qualification v1');
+  stage='signature_failed';
   const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,challenge);
-  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',pub,signature,challenge))return result;
-  return {...result,state:'local_key_match',keyMatched:true};
- }catch{return result;}
+  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',pub,signature,challenge))return fail(stage);
+  return {...result,state:'local_key_match',keyMatched:true,diagnostic:'matched'};
+ }catch{return fail(stage);}
 }

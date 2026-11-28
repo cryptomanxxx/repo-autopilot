@@ -37,7 +37,7 @@ export default {async fetch(request,env){
   const spki=await crypto.subtle.exportKey('spki',pair.publicKey);
   const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('MD5',spki)),x=>x.toString(16).padStart(2,'0')).join(':');
   const pins={OCI_READ_REPOSITORY:scope,OCI_READ_REGION:'eu-stockholm-1',OCI_READ_STACK_ID:'ocid1.ormstack.oc1.eu-stockholm-1.synthetic',OCI_READ_TENANCY_ID:'ocid1.tenancy.oc1..synthetic',OCI_READ_USER_ID:'ocid1.user.oc1..synthetic',OCI_READ_COMPARTMENT_ID:'ocid1.tenancy.oc1..synthetic',OCI_READ_FINGERPRINT:fingerprint,OCI_READ_STACK_NAME:'debatt-ai-research-01',OCI_READ_PRIVATE_KEY:pem};
-  return Response.json({match:await qualifyWorkerKey(pins,scope),mismatch:await qualifyWorkerKey({...pins,OCI_READ_FINGERPRINT:(fingerprint[0]==='0'?'1':'0')+fingerprint.slice(1)},scope),foreign:await qualifyWorkerKey(pins,'other/repo')});
+  return Response.json({match:await qualifyWorkerKey(pins,scope),mismatch:await qualifyWorkerKey({...pins,OCI_READ_FINGERPRINT:(fingerprint[0]==='0'?'1':'0')+fingerprint.slice(1)},scope),foreign:await qualifyWorkerKey(pins,'other/repo'),missing:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:undefined},scope),format:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:'invalid'},scope),invalidDer:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:'-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----'},scope)});
  }
  if(request.method==='GET'&&url.pathname==='/idle')return Response.json(await ref.status(scope,now));
  if(request.method==='GET'&&url.pathname==='/inspect')return Response.json(await stub.inspect());
