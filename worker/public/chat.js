@@ -1,4 +1,4 @@
-import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-05b';
+import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-06d';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
 import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=scope-113';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
