@@ -8,6 +8,6 @@
   "ai": {"binding": "AI"},
   "durable_objects": {"bindings": [{"name": "CHAT", "class_name": "ChatStore"}]},
   "migrations": [{"tag": "v1", "new_sqlite_classes": ["ChatStore"]}],
-  "vars": {"MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct", "CONTEXT_CHARS": "60000"},
+  "vars": {"MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct", "CONTEXT_CHARS": "60000", "OCI_READ_REGION": "eu-stockholm-1", "OCI_READ_REPOSITORY": "cryptomanxxx/repo-autopilot", "OCI_READ_STACK_NAME": "debatt-ai-research-01"},
   "observability": {"enabled": true}
 }
