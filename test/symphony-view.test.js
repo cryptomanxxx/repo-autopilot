@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {symphonyMetrics,initSymphony,clearSymphony} from '../worker/public/symphony-view.js';
+import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview} from '../worker/public/symphony-view.js';
 import {readFileSync} from 'node:fs';
 test('unconnected and unavailable metrics remain unknown',()=>{for(const m of [null,{state:'unavailable'}])assert.ok(symphonyMetrics(m).every(([,v])=>v==='Unknown'));});
 test('historical zero and numeric usage distinct from unknown',()=>{const v=Object.fromEntries(symphonyMetrics({running:0,retrying:1,blocked:2,totals:{inputTokens:10,outputTokens:4,totalTokens:14,aggregateRuntimeSeconds:2.5}}));assert.equal(v['Running sessions'],'0');assert.equal(v['Total tokens'],'14');assert.equal(v['Aggregate session runtime (seconds)'],'2.5');assert.equal(v['Remaining account quota'],'Unknown');assert.equal(v['Total queued tasks'],'Unknown');});
-test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
+test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
 function mockDOM(){
  const nodes=new Map();
  function node(){return {children:[],textContent:'',value:'',checked:false,files:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}};}
- for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message'])nodes.set(id,node());
+ for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview'])nodes.set(id,node());
  return {nodes,document:{getElementById:id=>nodes.get(id),createElement:()=>node()}};
 }
 const bytes=()=>new TextEncoder().encode(JSON.stringify({generated_at:'2026-01-01T00:00:00Z',counts:{running:0,retrying:0,blocked:0},running:[],retrying:[],blocked:[],codex_totals:{input_tokens:0,output_tokens:0,total_tokens:0,seconds_running:0},rate_limits:null}));
@@ -20,3 +20,6 @@ test('late read after clear cannot repopulate status',async()=>{
  const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
  try{initSymphony({repository:()=> 'owner/repo',isActive:()=>true});nodes.get('symphony-ack').checked=true;let release;nodes.get('symphony-file').files=[{size:bytes().length,arrayBuffer:()=>new Promise(resolve=>{release=resolve;})}];const pending=nodes.get('symphony-file').onchange();clearSymphony();release(bytes().buffer);await pending;assert.equal(nodes.get('symphony-message').textContent,'No local snapshot loaded.');}finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('session preview validates discrete options without granting execution',()=>{assert.match(symphonySessionPreview('60','3'),/180 agent-minutes/);assert.match(symphonySessionPreview('480','10'),/4800 agent-minutes/);for(const [d,a] of [['0','1'],['15','11'],['15','1.5'],[15,'1']])assert.match(symphonySessionPreview(d,a),/Invalid/);});
+test('session dropdown changes are local and clear resets conservative defaults',()=>{const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;try{initSymphony({repository:()=> 'owner/repo',isActive:()=>true});nodes.get('symphony-duration').value='30';nodes.get('symphony-agents').value='4';nodes.get('symphony-agents').onchange();assert.match(nodes.get('symphony-session-preview').textContent,/120 agent-minutes/);clearSymphony();assert.equal(nodes.get('symphony-duration').value,'15');assert.equal(nodes.get('symphony-agents').value,'1');assert.match(nodes.get('symphony-session-preview').textContent,/15 agent-minutes/);}finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}});
