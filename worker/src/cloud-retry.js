@@ -21,8 +21,8 @@ export function recordAttempt(s,{job,now}){
  return {...s,state:'in_flight',attempts:s.attempts+1,job,nextAt:null};
 }
 export function finishAttempt(s,{job,outcome,now}){
- if(s.state!=='in_flight'||job!==s.job||!validTime(now))throw new Error('Unbound result');
- const retry=outcome==='confirmed_host_capacity'&&s.attempts<s.maxAttempts&&now+INTERVAL<s.expiresAt;
- return {...s,state:outcome==='instance_verified'?'succeeded':retry?'waiting':outcome==='confirmed_host_capacity'?'exhausted':'blocked',nextAt:retry?now+INTERVAL:null,job:null};
+ if(!['in_flight','stop_requested'].includes(s.state)||job!==s.job||!validTime(now))throw new Error('Unbound result');
+ const retry=s.state==='in_flight'&&outcome==='confirmed_host_capacity'&&s.attempts<s.maxAttempts&&now+INTERVAL<s.expiresAt;
+ return {...s,state:outcome==='instance_verified'?'succeeded':retry?'waiting':outcome==='confirmed_host_capacity'?(s.state==='stop_requested'?'stopped':'exhausted'):'blocked',nextAt:retry?now+INTERVAL:null,job:null};
 }
 export function stopRetry(s){return {...s,state:s.state==='in_flight'?'stop_requested':s.state==='waiting'?'stopped':s.state,nextAt:null};}
