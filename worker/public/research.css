@@ -44,3 +44,8 @@
 #symphony-result{overflow-wrap:anywhere}#symphony-result .research-tile strong{font-size:21px}.symphony-ack{display:flex;align-items:center;gap:10px;flex-basis:100%!important}.symphony-ack input[type=checkbox]{width:24px;min-height:44px;flex:none}
 
 #safety-result{overflow-wrap:anywhere}#safety-result .research-tile strong{font-size:20px}#safety-result h4{margin:20px 0 10px}.safety-blockers{padding-left:24px}.safety-blockers li{padding:9px 0;border-bottom:1px solid #2a3c55}
+
+#research-panel-cloud .symphony-controls{grid-template-columns:1fr}
+.research-subtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:850px){.research-subtabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:320px){.research-subtabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
