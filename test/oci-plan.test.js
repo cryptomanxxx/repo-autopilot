@@ -23,3 +23,32 @@ test('unknown boot default or any unresolved field blocks despite matching struc
 test('changed network values, image or configuration block',async()=>{assert.equal((await run(p=>p.resource_changes[0].change.after.id='other')).reason,'unexpected_values');assert.equal((await run(p=>instance(p).after.source_details[0].source_id='other')).reason,'snapshot_mismatch');assert.equal((await run(p=>p.configuration.root_module.resources.push({}))).reason,'configuration_mismatch');});
 test('source scope stale timestamp unsupported version and outputs block',async()=>{assert.equal((await run(()=>{},{...source,stackId:'other'})).reason,'source_scope');assert.equal((await run(p=>p.timestamp=new Date(now-1800001).toISOString())).reason,'stale_plan');assert.equal((await run(p=>p.terraform_version='1.8.0')).reason,'unsupported_plan');assert.equal((await run(p=>p.output_changes={secret:{}})).reason,'unexpected_outputs');});
 test('duplicate JSON keys and malformed oversized input block',async()=>{const {plan,expected}=fixture();const opts={expected,source,now};const text=JSON.stringify(plan).replace('"format_version":"1.2"','"format_version":"1.2","format_version":"1.2"');assert.equal((await inspectTerraformPlan(new TextEncoder().encode(text),opts)).reason,'invalid_plan');assert.equal((await inspectTerraformPlan(new Uint8Array(1048577),opts)).reason,'invalid_bytes');assert.equal((await inspectTerraformPlan(new Uint8Array([255]),opts)).reason,'invalid_plan');});
+
+const computedPolicy={providerVersion:'9.15.0',schemaBlob:'06b4d03447266e17f8118ba995827cea9c3c7291',fields:['time_created','boot_volume_id']};
+test('two reviewed computed-only scalar fields can remain deferred without granting authority',async()=>{
+ const result=await run((p,e)=>{e.computedPolicy=structuredClone(computedPolicy);instance(p).after_unknown={time_created:true,boot_volume_id:true};});
+ assert.equal(result.state,'structural_match');assert.equal(result.deferredComputed,2);assert.equal(result.provisioningAuthorized,false);assert.equal(result.costVerified,false);assert.equal(result.sourceAuthenticated,false);
+});
+test('computed-only policy requires explicit field, version and schema binding',async()=>{
+ for(const policy of [undefined,{...computedPolicy,providerVersion:'latest'},{...computedPolicy,schemaBlob:'wrong'},{...computedPolicy,fields:[]}]){
+  assert.equal((await run((p,e)=>{e.computedPolicy=policy;instance(p).after_unknown={time_created:true};})).reason,'unknown_values');
+ }
+});
+test('arbitrary or optional computed fields cannot be allowlisted by caller',async()=>{
+ for(const field of ['id','state','public_ip','agent_config','source_details','shape_config','licensing_configs','metadata']){
+  assert.equal((await run((p,e)=>{e.computedPolicy={...computedPolicy,fields:[field]};instance(p).after_unknown={[field]:true};})).reason,'unknown_values');
+ }
+});
+test('network unknowns and non-scalar exceptions fail closed',async()=>{
+ for(const mutate of [p=>p.resource_changes[0].change.after_unknown={time_created:true},p=>instance(p).after_unknown={time_created:[true]},p=>instance(p).after_unknown=true,p=>instance(p).after_unknown={boot_volume_id:null}]){
+  assert.equal((await run((p,e)=>{e.computedPolicy=computedPolicy;mutate(p);})).reason,'unknown_values');
+ }
+});
+test('computed unknown cannot contradict a concrete after value or bypass snapshot',async()=>{
+ assert.equal((await run((p,e)=>{e.computedPolicy=computedPolicy;instance(p).after_unknown={boot_volume_id:true};instance(p).after.boot_volume_id='existing';e.afterByAddress[p.resource_changes[1].address].boot_volume_id='existing';})).reason,'unknown_values');
+ assert.equal((await run((p,e)=>{e.computedPolicy=computedPolicy;instance(p).after_unknown={time_created:true};instance(p).after.time_created=null;})).reason,'snapshot_mismatch');
+});
+test('known boot volume policy still required with deferred computed fields',async()=>{
+ assert.equal((await run((p,e)=>{e.computedPolicy=computedPolicy;instance(p).after_unknown={time_created:true,source_details:[{boot_volume_size_in_gbs:true}]};})).reason,'unknown_values');
+ assert.equal((await run((p,e)=>{e.computedPolicy=computedPolicy;instance(p).after_unknown={time_created:true};instance(p).after.source_details[0].boot_volume_size_in_gbs=200;})).reason,'boot_volume_policy');
+});

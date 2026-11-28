@@ -19,6 +19,23 @@ function hasUnknown(v,depth=0){
  if(record(v))return Object.values(v).some(x=>hasUnknown(x,depth+1));
  return true;
 }
+// Source-reviewed computed-only scalar attributes in OCI v9.15.0.
+// No implicit ID exception, nested wildcard or caller-supplied arbitrary allowlist.
+const reviewedSchema='06b4d03447266e17f8118ba995827cea9c3c7291';
+const computedOnly=new Set(['time_created','boot_volume_id']);
+function classifyUnknown(changes,expected){
+ let deferred=0;
+ for(const [address,ch] of changes){
+  const mask=ch.after_unknown;
+  if(!own(ch,'after_unknown')||!record(mask))return null;
+  for(const [field,value] of Object.entries(mask)){
+   if(!hasUnknown(value))continue;
+   if(address!==instanceAddress||value!==true||!computedOnly.has(field)||expected.computedPolicy?.providerVersion!=='9.15.0'||expected.computedPolicy?.schemaBlob!==reviewedSchema||!Array.isArray(expected.computedPolicy?.fields)||!expected.computedPolicy.fields.includes(field)||own(ch.after,field)&&ch.after[field]!==null)return null;
+   deferred++;
+  }
+ }
+ return deferred;
+}
 const one=v=>Array.isArray(v)&&v.length===1&&record(v[0])?v[0]:null;
 // JSON.parse alone silently accepts duplicate keys. Reject them before inspecting.
 function parseUnique(bytes){
@@ -66,13 +83,14 @@ export async function inspectTerraformPlan(bytes,{expected,source,now}={}){
   const c=byAddress.get(instanceAddress),a=c.after;
   const shape=one(a.shape_config),vnic=one(a.create_vnic_details),src=one(a.source_details),opts=one(a.instance_options);
   if(a.display_name!=='debatt-ai-research-01'||a.shape!=='VM.Standard.A1.Flex'||shape?.ocpus!==2||shape?.memory_in_gbs!==12||a.is_pv_encryption_in_transit_enabled!==true||opts?.are_legacy_imds_endpoints_disabled!==true||!vnic||!['false',false].includes(vnic.assign_public_ip)||vnic.assign_ipv6ip!==false||src?.source_type!=='image')return blocked('instance_policy',true);
-  // Strict initial policy: unresolved values (including provider defaults) block.
-  if([...byAddress.values()].some(ch=>!own(ch,'after_unknown')||hasUnknown(ch.after_unknown)))return blocked('unknown_values',true);
+  // Computed-only exceptions require explicit reviewed policy; all other unknowns block.
+  const deferredComputed=classifyUnknown(byAddress,expected);
+  if(deferredComputed===null)return blocked('unknown_values',true);
   if(src.boot_volume_size_in_gbs!==50||src.boot_volume_vpus_per_gb!==10)return blocked('boot_volume_policy',true);
   if(!record(expected.afterByAddress)||Object.keys(expected.afterByAddress).length!==5||addresses.some(addr=>!own(expected.afterByAddress,addr)||!equal(byAddress.get(addr).after,expected.afterByAddress[addr])))return blocked('snapshot_mismatch',true);
   // A full independently reviewed configuration snapshot is also required, not just planned values.
   if(!record(expected.configuration)||!equal(plan.configuration,expected.configuration))return blocked('configuration_mismatch',true);
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',input));
-  return {state:'structural_match',structureMatched:true,repository:source.repository,planSha256:Array.from(digest,x=>x.toString(16).padStart(2,'0')).join(''),created:1,unchanged:4,provisioningAuthorized:false,costVerified:false,sourceAuthenticated:false};
+  return {state:'structural_match',structureMatched:true,repository:source.repository,planSha256:Array.from(digest,x=>x.toString(16).padStart(2,'0')).join(''),created:1,unchanged:4,deferredComputed,provisioningAuthorized:false,costVerified:false,sourceAuthenticated:false};
  }catch{return blocked('invalid_plan');}
 }
