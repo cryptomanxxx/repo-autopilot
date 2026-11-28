@@ -40,6 +40,9 @@ try{
  await writeFile(config,JSON.stringify({name:'repo-autopilot-cloud-runtime-fixture',main:'scripts/cloud-runtime-fixture.js',compatibility_date:'2025-09-01',workers_dev:false,preview_urls:false,durable_objects:{bindings:[{name:'FIXTURE',class_name:'RuntimeFixture'},{name:'CLOUD_REFERENCE',class_name:'CloudReference'}]},migrations:[{tag:'v1',new_sqlite_classes:['RuntimeFixture','CloudReference']}]}),{flag:'wx'});
  created=true;
  await start();
+ const keys=await request('/key-check');
+ assert.deepEqual(keys.match,{state:'local_key_match',keyMatched:true,readAuthorized:false,provisioningAuthorized:false});
+ for(const result of [keys.mismatch,keys.foreign])assert.deepEqual(result,{state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false});
  const seed=await request('/seed','POST');assert.equal(seed.state,'intent');assert.equal(seed.attempts,1);assert.equal(seed.polls,0);
  await stop();await start();
  const restored=await request('/inspect');assert.equal(restored.state,'intent');assert.equal(restored.attempts,1);
