@@ -43,3 +43,20 @@ test('markup has unique ids, correct panel ownership and disabled Symphony contr
 });
 
 test('cloud controls remain disabled',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');const panel=html.split('<section id="research-panel-cloud"')[1].split('</section>')[0];for(const label of ['START AUTOMATIC RETRY','STOP'])assert.ok(panel.includes('<button type="button" disabled>'+label+'</button>'));});
+
+test('cloud region selector is illustrative and cannot authorize alternate regions',()=>{
+ const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');
+ const panel=html.split('<section id="research-panel-cloud"')[1].split('</section>')[0];
+ const region=panel.match(/<select id="cloud-region" disabled>([\s\S]*?)<\/select>/);
+ const domain=panel.match(/<select id="cloud-domain" disabled>([\s\S]*?)<\/select>/);
+ assert.ok(region);assert.ok(domain);
+ assert.ok(panel.includes('for="cloud-region"'));assert.ok(panel.includes('for="cloud-domain"'));
+ assert.ok(region[1].includes('<option value="eu-stockholm-1" selected>'));
+ for(const name of ['eu-frankfurt-1','eu-amsterdam-1','eu-paris-1','uk-london-1'])assert.ok(region[1].includes('<option value="'+name+'" disabled>'));
+ assert.equal((region[1].match(/<option\b/g)||[]).length,5);
+ assert.equal((region[1].match(/ disabled>/g)||[]).length,4);
+ assert.equal((domain[1].match(/<option\b/g)||[]).length,1);
+ assert.ok(domain[1].includes('<option value="AD-1" selected>'));
+ assert.ok(panel.includes('no region is authorized for live installation'));
+ assert.ok(panel.includes('not account discovery'));assert.ok(panel.includes('No automatic fallback'));
+});
