@@ -1,3 +1,4 @@
+import {inspectOciConnection} from '../src/oci-connection-status.js';
 import {qualifyWorkerKey} from '../src/oci-worker-key.js';
 // Local test Worker only. Never imported by production index.js.
 import {DurableObject} from 'cloudflare:workers';
@@ -40,7 +41,7 @@ export default {async fetch(request,env){
   const variants=[pem+'\nOCI_API_KEY\n',pem.replace(/\n/g,'\r\n')+'\r\nOCI_API_KEY',pem.replace(/\n/g,'\\n')+'\\nOCI_API_KEY', '\uFEFF '+pem.replace(/\n/g,'\r\n')+' \n',pem.replace(/\n/g,'\\n'),pem.replace(/\n/g,''),pem.replace(/\n/g,' \t\n\n'),pem.replace(/\n/g,'\\r\\n')];
   const normalized=await Promise.all(variants.map(value=>qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:value},scope)));
   const rejected=await Promise.all([pem+'\nOCI_API_KEY\nOCI_API_KEY',pem+'\nOCI_API_KEY\nextra',pem+'OCI_API_KEY',pem+'\noci_api_key',pem+'\nOCI_API_KEY_EXTRA',pem+pem,pem.replace('END PRIVATE KEY','END PUBLIC KEY'),pem.replace('BEGIN PRIVATE KEY','BEGIN ENCRYPTED PRIVATE KEY'),pem+'extra',pem.replace('\n','\n!'),pem.slice(0,-1),' '.repeat(16001)].map(value=>qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:value},scope)));
-  return Response.json({normalized,rejected,match:await qualifyWorkerKey(pins,scope),mismatch:await qualifyWorkerKey({...pins,OCI_READ_FINGERPRINT:(fingerprint[0]==='0'?'1':'0')+fingerprint.slice(1)},scope),foreign:await qualifyWorkerKey(pins,'other/repo'),missing:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:undefined},scope),format:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:'invalid'},scope),invalidDer:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:'-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----'},scope)});
+  return Response.json({connection:await inspectOciConnection(pins,scope),rotatedConnection:await inspectOciConnection({...pins,OCI_READ_PRIVATE_KEY:undefined},scope),normalized,rejected,match:await qualifyWorkerKey(pins,scope),mismatch:await qualifyWorkerKey({...pins,OCI_READ_FINGERPRINT:(fingerprint[0]==='0'?'1':'0')+fingerprint.slice(1)},scope),foreign:await qualifyWorkerKey(pins,'other/repo'),missing:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:undefined},scope),format:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:'invalid'},scope),invalidDer:await qualifyWorkerKey({...pins,OCI_READ_PRIVATE_KEY:'-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----'},scope)});
  }
  if(request.method==='GET'&&url.pathname==='/idle')return Response.json(await ref.status(scope,now));
  if(request.method==='GET'&&url.pathname==='/inspect')return Response.json(await stub.inspect());
