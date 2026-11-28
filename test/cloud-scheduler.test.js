@@ -60,3 +60,25 @@ test('SQLite persists reservation and both revisions together',()=>{
   assert.throws(()=>restored.advance({scope,runId,revision:0,type:'stop'},now));
  }finally{db.close();}
 });
+
+test('Plan-to-Apply retains observation cooldown through intent recording and repeated wakes',()=>{
+ const p=reserved();
+ const q=observation(p,{observation:'bound',boundJob:job,exactBindingVerified:true});
+ const a=step(q,'wake',{},now+POLL_INTERVAL);
+ const completed=now+POLL_INTERVAL+1000,planDigest='a'.repeat(64);
+ const n=observation(a,{observation:'terminal',terminalVerified:true,outcome:'plan_qualified',planDigest,validatedAt:completed},completed);
+ assert.equal(n.run.phase,'plan_ready');
+ assert.equal(n.monitor.nextPollAt,completed+POLL_INTERVAL);
+ const apply=step(n,'wake',{evidence:{...evidence,observedAt:completed,validUntil:completed+120000,planJob:job,planDigest,planQualified:true}},completed);
+ assert.equal(apply.action,'SIMULATED_INTENT_RECORDED');
+ assert.equal(apply.run.intent.op,'APPLY');
+ assert.equal(apply.monitor.nextPollAt,completed+POLL_INTERVAL);
+ assert.equal(schedulerWake(apply.run,apply.monitor,completed),completed+POLL_INTERVAL);
+ for(const at of [completed,completed+POLL_INTERVAL-1]){
+  const early=step(apply,'wake',{},at);
+  assert.equal(early.action,'NONE');assert.equal(early.monitor.polls,2);assert.equal(early.monitor.reservation,null);
+ }
+ const due=step(apply,'wake',{},completed+POLL_INTERVAL);
+ assert.equal(due.action,'SIMULATED_OBSERVATION_RESERVED');assert.equal(due.monitor.polls,3);
+ assert.equal(due.run.phase,'reconcile_required');
+});
