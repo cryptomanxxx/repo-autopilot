@@ -1,3 +1,4 @@
+import {ociReadPreflight} from './oci-read-preflight.js';
 import {readCloudStatus} from './cloud-status.js';
 import {githubClient,GitHubError,readLimited} from './github.js';
 import {repositoryName,createGitHub} from '../../src/github.js';
@@ -203,7 +204,7 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     const requested=url.searchParams.get('repo');
     if(!requested)throw new UserError(400,'Repository required.');
     const repository=await resolveRepository(requested,access);
-    return json(200,await readCloudStatus(env,repository,now()));
+    return json(200,{...await readCloudStatus(env,repository,now()),ociConnection:ociReadPreflight(env,repository)});
   });
   if(request.method==='GET'&&url.pathname==='/api/repos') return run(async()=>{
     const repositories=await accessibleRepos({...access,fresh:url.searchParams.get('fresh')==='1'});
