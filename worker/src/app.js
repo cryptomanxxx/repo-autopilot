@@ -1,3 +1,4 @@
+import {readCloudStatus} from './cloud-status.js';
 import {githubClient,GitHubError,readLimited} from './github.js';
 import {repositoryName,createGitHub} from '../../src/github.js';
 import {PublicError,UserError} from './errors.js';
@@ -197,6 +198,13 @@ async function route(request,env,config,url,{fetchImpl,now}) {
       throw error;
     }
   };
+  if(request.method==='GET'&&url.pathname==='/api/cloud/status') return run(async()=>{
+    if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Cloud status is owner-only.');
+    const requested=url.searchParams.get('repo');
+    if(!requested)throw new UserError(400,'Repository required.');
+    const repository=await resolveRepository(requested,access);
+    return json(200,await readCloudStatus(env,repository,now()));
+  });
   if(request.method==='GET'&&url.pathname==='/api/repos') return run(async()=>{
     const repositories=await accessibleRepos({...access,fresh:url.searchParams.get('fresh')==='1'});
     const home=repositories.some(r=>r.fullName.toLowerCase()===config.repository.toLowerCase())?[]:[{fullName:config.repository,private:false,pushedAt:null}];
