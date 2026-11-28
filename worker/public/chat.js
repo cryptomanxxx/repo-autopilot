@@ -1,3 +1,4 @@
+import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-05b';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
 import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=scope-113';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
@@ -45,16 +46,16 @@ async function chatStream(body,onStep,onDelta=()=>{}) {
 }
 
 function showSignedOut(message) {
-  $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;clearResearch();clearDare();clearSymphony();clearSafety();clearCloudSimulation();
+  $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;clearResearch();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
   for(const id of ['tabs','chat','dashboard-view','research-view','repo-bar']) $(id).hidden=true;
 }
 
 // The address keeps the open tab: #dashboard, #pr-<number>, #chat and #chat/<conversation>.
 function chatHash() {return state.conversation?`#chat/${state.conversation}`:'#chat';}
 function showTab(tab,{hash}={}) {
-  if(state.tab==='research'&&tab!=='research'){clearDare();clearSymphony();clearSafety();clearCloudSimulation();}
+  if(state.tab==='research'&&tab!=='research'){clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();}
   state.tab=tab;
-  clearCloudSimulation();
+  clearCloudSimulation();clearCloudStatus();
   if(tab==='research')refreshSafety();
   try {localStorage.setItem('autopilot-tab',tab);} catch {}
   for(const [name,panel] of [['dashboard','dashboard-view'],['chat','chat'],['research','research-view']]) {
@@ -283,7 +284,7 @@ function selectRepository(name,{keepConversation=false}={}) {
   addRepoOption(name);
   if(sameRepo(name,state.repository)) return;
   state.repository=name;
-  clearDare();clearSymphony();clearSafety();clearCloudSimulation();
+  clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
   try {localStorage.setItem('autopilot-repo',name);} catch {}
   setRepository();
   if(state.tab==='research')refreshSafety();
@@ -412,7 +413,7 @@ $('composer').onsubmit=async event=>{
   } finally {setBusy(false);$('send').disabled=false;$('message').disabled=false;$('image').disabled=false;}
 };
 $('new-conversation').onclick=()=>{if(!state.busy) {status('');openConversation(null);$('message').focus();}};
-$('logout').onclick=async()=>{clearCloudSimulation();try {await api('/api/logout',{});} catch {} location.replace('/');};
+$('logout').onclick=async()=>{clearCloudSimulation();clearCloudStatus();try {await api('/api/logout',{});} catch {} location.replace('/');};
 
 const SIGN_IN_PROBLEMS={cancelled:'Sign-in was cancelled.',expired:'The sign-in expired or started in another browser. Try again.',failed:'GitHub sign-in failed. Try again.',app:'The chat must use the client ID and secret of a GitHub App, not an OAuth app.',owner:'Only the repository owner account can use this chat.',github:'GitHub rejected the sign-in. Check the GitHub App\'s callback URL and client ID.'};
 const signInProblem=SIGN_IN_PROBLEMS[new URLSearchParams(location.search).get('signin')];
@@ -464,8 +465,9 @@ try {
     }
     fillRepos(repositories);
     $('logout').hidden=false;$('tabs').hidden=false;$('repo-bar').hidden=false;
-    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();if(next==='symphony')refreshSymphony();if(next==='safety')refreshSafety();}});
+    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();if(next==='safety')refreshSafety();}});
     initCloudSimulation({repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
+    initCloudStatus({api,repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initSymphony({repository:()=>state.repository,isActive:()=>state.tab==='research'});
     initSafety({repository:()=>state.repository});
     initDare({repository:()=>state.repository,isActive:()=>state.tab==='research'});
