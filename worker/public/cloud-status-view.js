@@ -17,7 +17,9 @@ export function initCloudStatus({api,repository,isActive}){
    const count=Number.isInteger(value.attempts)&&Number.isInteger(value.maxAttempts)?' · Attempts '+value.attempts+'/'+value.maxAttempts:'';
    const preflight=value.ociConnection;
    const pending=preflight?.state==='blocked'&&preflight.readAuthorized===false&&preflight.provisioningAuthorized===false&&preflight.costVerified===false&&preflight.repository===value.repository&&Array.isArray(preflight.blockers)&&preflight.blockers.every(x=>typeof x==='string'&&/^[a-z_]{1,80}$/.test(x))?preflight.blockers.length:null;
-   output.textContent='Server reference: '+value.state+count+' · OCI read: blocked'+(pending===null?' (preflight unavailable)':' ('+pending+' outstanding checks)')+' · Live installation disabled; actual cost unknown.';
+   const key=value.ociKey;
+   const matched=key?.state==='local_key_match'&&key.keyMatched===true&&key.readAuthorized===false&&key.provisioningAuthorized===false;
+   output.textContent='Server reference: '+value.state+count+' · OCI read: blocked'+(pending===null?' (preflight unavailable)':' ('+pending+' outstanding checks)')+' · API signing key: '+(matched?'local fingerprint match':'not qualified')+' · Live installation disabled; actual cost unknown.';
   }catch{if(current())output.textContent='Server reference unavailable. Live installation disabled.';}
   finally{if(current())button.disabled=false;}
  };
