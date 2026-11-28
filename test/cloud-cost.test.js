@@ -34,3 +34,9 @@ test('Cloudflare shared usage and every reserved dimension must be known',()=>{
  }
  const f=fixture();f.cloudflare.plan='workers_paid';assert.equal(assessCloudCost(f).state,'blocked');
 });
+
+test('missing or malformed evidence returns blocked without throwing',()=>{
+ for(const input of [{},{now},{repository,now},{repository,now,oci:null,cloudflare:null},{repository,now,oci:[],cloudflare:42},{oci:{},cloudflare:{}}]){
+  const s=assessCloudCost(input);assert.equal(s.state,'blocked');assert.ok(s.blockers.includes('oci_evidence_missing_or_stale'));assert.ok(s.blockers.includes('cloudflare_evidence_missing_or_stale'));assert.equal(s.provisioningAuthorized,false);
+ }
+});
