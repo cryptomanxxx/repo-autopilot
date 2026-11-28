@@ -21,7 +21,7 @@ export function initCloudStatus({api,repository,isActive}){
    const diagnostics={scope_not_qualified:'scope not qualified',secret_missing:'secret missing',pem_format_invalid:'PEM format invalid',private_import_failed:'private key import failed',rsa_size_unsupported:'RSA size unsupported',public_der_failed:'public key derivation failed',fingerprint_digest_failed:'fingerprint calculation failed',fingerprint_mismatch:'fingerprint mismatch',public_import_failed:'public key import failed',signature_failed:'signature verification failed'};
    const diagnostic=key?.state==='blocked'&&key.keyMatched===false&&key.readAuthorized===false&&key.provisioningAuthorized===false&&Object.hasOwn(diagnostics,key.diagnostic)?diagnostics[key.diagnostic]:'diagnostic unavailable';
    const matched=key?.state==='local_key_match'&&key.keyMatched===true&&key.readAuthorized===false&&key.provisioningAuthorized===false;
-   output.textContent='Server reference: '+value.state+count+' · OCI read: blocked'+(pending===null?' (preflight unavailable)':' ('+pending+' outstanding checks)')+' · API signing key: '+(matched?'local fingerprint match':'not qualified ('+diagnostic+')')+' · Live installation disabled; actual cost unknown.';
+   output.textContent='Server reference: '+value.state+count+' · OCI read: blocked'+(pending===null?' (preflight unavailable)':' ('+pending+' outstanding checks)')+' · API signing key: '+(matched?'local fingerprint match':'not qualified ('+diagnostic+')')+' · Cost and quota evidence required (OCI and Cloudflare) · Live installation disabled; actual cost unknown.';
   }catch{if(current())output.textContent='Server reference unavailable. Live installation disabled.';}
   finally{if(current())button.disabled=false;}
  };
