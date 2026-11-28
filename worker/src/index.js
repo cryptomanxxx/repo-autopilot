@@ -1,3 +1,5 @@
+import {CloudScheduler} from './cloud-scheduler.js';
+import {cloudStatus} from './cloud-status.js';
 import {DurableObject} from 'cloudflare:workers';
 import {ChatStoreLogic} from './store.js';
 import {handle} from './app.js';
@@ -49,6 +51,12 @@ export class ChatStore extends DurableObject {
   putToken(token) {return this.logic.putToken(token);}
   getToken(hash,kind) {return this.logic.getToken(hash,kind);}
   takeToken(hash,kind) {return this.logic.takeToken(hash,kind);}
+}
+
+// Deliberately unbound: no migration, alarm, writes or public fetch handler.
+export class CloudReference extends DurableObject {
+  constructor(ctx,env){super(ctx,env);this.scheduler=new CloudScheduler(ctx.storage.sql,fn=>ctx.storage.transactionSync(fn));}
+  status(repository,now){try{return cloudStatus(repository,this.scheduler.load(),now);}catch{return {...cloudStatus(repository,null,now),state:'unavailable'};}}
 }
 
 export default {fetch:(request,env)=>handle(request,env)};
