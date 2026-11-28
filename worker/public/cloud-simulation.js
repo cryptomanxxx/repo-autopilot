@@ -21,7 +21,7 @@ export function initCloudSimulation({repository,isActive}){
  let run=null,scope=null;
  function render(){
   const active=Boolean(isActive()&&repository());
-  const running=run&&['waiting','running'].includes(run.phase);
+  const running=Boolean(run&&['waiting','running'].includes(run.phase));
   start.disabled=!active||Boolean(running);stop.disabled=!active||!running;advance.disabled=!active||!running;
   const labels={waiting:'Waiting for simulated attempt',running:'Synthetic Plan / Apply in progress',stopped:'Simulation stopped',succeeded:'Synthetic success — no server created',exhausted:'Simulation limit reached'};
   output.textContent=run?labels[run.phase]+' · Attempt '+run.attempts+'/'+SIM_MAX+' · Virtual elapsed '+run.elapsed/60000+' min'+(run.nextAt!==null?' · Next attempt in '+(run.nextAt-run.elapsed)/60000+' virtual min':''):'Simulation idle. No live jobs.';
