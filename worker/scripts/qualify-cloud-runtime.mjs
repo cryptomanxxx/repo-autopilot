@@ -45,6 +45,12 @@ try{
  for(const [result,diagnostic] of [[keys.mismatch,'fingerprint_mismatch'],[keys.foreign,'scope_not_qualified'],[keys.missing,'secret_missing'],[keys.format,'pem_format_invalid'],[keys.invalidDer,'private_import_failed']])assert.deepEqual(result,{state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false,diagnostic});
  assert.equal(keys.normalized.length,8);for(const result of keys.normalized)assert.deepEqual(result,keys.match);
  assert.equal(keys.rejected.length,12);for(const result of keys.rejected)assert.deepEqual(result,{state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false,diagnostic:'pem_format_invalid'});
+ assert.deepEqual(keys.connection.ociConnection.blockers,['authenticated_account_evidence_required','read_only_iam_verification_required','trusted_read_permit_issuer_required']);
+ assert.equal(keys.connection.ociConnection.readAuthorized,false);
+ assert.equal(keys.connection.ociConnection.provisioningAuthorized,false);
+ assert.equal(keys.connection.ociCostEvidence.costVerified,false);
+ assert.equal(keys.connection.ociCostEvidence.additionalBudgetSEK,0);
+ assert.equal(keys.rotatedConnection.ociConnection.blockers.length,4);
  const seed=await request('/seed','POST');assert.equal(seed.state,'intent');assert.equal(seed.attempts,1);assert.equal(seed.polls,0);
  await stop();await start();
  const restored=await request('/inspect');assert.equal(restored.state,'intent');assert.equal(restored.attempts,1);
