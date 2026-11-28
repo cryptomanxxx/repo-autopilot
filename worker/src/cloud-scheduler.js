@@ -12,8 +12,9 @@ function initial(s){return {scope:s.scope,runId:s.runId,polls:0,nextPollAt:null,
 function valid(s,m){return m?.scope===s.scope&&m.runId===s.runId&&Number.isInteger(m.polls)&&m.polls>=0&&m.polls<=MAX_POLLS;}
 export function schedulerWake(s,m,now){
  if(!s||!valid(s,m)||!time(now)||now<s.updatedAt||terminal.has(s.phase))return null;
- if(!observable(s))return nextCloudWake(s);
- if(m.reservation||m.polls>=MAX_POLLS||now>=s.expiresAt)return null;
+ if(!observable(s))return m.polls>=MAX_POLLS?null:nextCloudWake(s);
+ if(m.reservation)return m.reservation.at+30000;
+ if(m.polls>=MAX_POLLS||now>=s.expiresAt)return null;
  return Math.min(m.nextPollAt??now,s.expiresAt);
 }
 // A persisted intent encountered on recovery is uncertain, not a fresh submission.
@@ -23,9 +24,11 @@ export function schedulerStep(s,m,event,now){
   const due=schedulerWake(s,m,now);
   if(due===null||now<due)return {run:s,monitor:m,action:'NONE'};
   if(!observable(s)){
+   if(m.polls>=MAX_POLLS&&now<s.expiresAt)return {run:s,monitor:m,action:'NONE'};
    const run=cloudTransition(s,{...event,type:'tick'},now);
    return {run,monitor:{...m,nextPollAt:null,reservation:null},action:run.phase==='intent'?'SIMULATED_INTENT_RECORDED':'NONE'};
   }
+  if(m.reservation)return {run:s,monitor:{...m,reservation:null,nextPollAt:now+POLL_INTERVAL},action:'NONE'};
   if(now>=s.expiresAt)return {run:s,monitor:m,action:'NONE'};
   const run=s.phase==='intent'?cloudTransition(s,{...event,type:'ambiguous',token:s.intent.token},now):s;
   const reservation={number:m.polls+1,revision:run.revision,token:run.intent.token,job:run.job,at:now};
@@ -33,7 +36,7 @@ export function schedulerStep(s,m,event,now){
  }
  if(event.type==='observation'){
   const p=m.reservation;
-  if(!p||event.number!==p.number||event.token!==p.token||event.job!==p.job||s.revision!==p.revision||now<p.at||now-p.at>30000)reject();
+  if(!p||event.number!==p.number||event.token!==p.token||event.job!==p.job||s.revision!==p.revision||now<p.at||now-p.at>=30000)reject();
   let run=s;
   if(event.observation==='pending'||event.observation==='not_found'){
    // No absence-based resubmission. Missing job remains unresolved.
@@ -47,7 +50,7 @@ export function schedulerStep(s,m,event,now){
   return {run,monitor:{...m,reservation:null,nextPollAt:observable(run)?now+POLL_INTERVAL:null},action:'NONE'};
  }
  if(event.type==='abandon_observation'){
-  if(!m.reservation||event.number!==m.reservation.number||now<m.reservation.at+30000)reject();
+  if(!m.reservation||event.number!==m.reservation.number||event.token!==m.reservation.token||now<m.reservation.at+30000)reject();
   return {run:s,monitor:{...m,reservation:null,nextPollAt:now+POLL_INTERVAL},action:'NONE'};
  }
  if(event.type==='stop'){
