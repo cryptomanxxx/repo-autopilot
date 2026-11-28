@@ -23,10 +23,21 @@ export function renderSymphony(container,model,repository,now=Date.now()){
   }
   container.append(grid,el('p','Retries include normal continuations. Session runtime is cumulative, not wall-clock elapsed time. Zero running sessions does not confirm a stop.','muted small'));
 }
+export function symphonySessionPreview(duration,agents){
+  if(!['15','30','60','120','240','480'].includes(duration)||!['1','2','3','4','5','6','7','8','9','10'].includes(agents))return 'Invalid configuration. No live execution.';
+  return 'Proposed maximum: '+Number(duration)*Number(agents)+' agent-minutes. No live execution.';
+}
+function refreshSessionPreview(){
+  $('symphony-session-preview').textContent=symphonySessionPreview($('symphony-duration').value,$('symphony-agents').value);
+}
+export function resetSymphonySession(){
+  $('symphony-duration').value='15';$('symphony-agents').value='1';refreshSessionPreview();
+}
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
 export function clearSymphony(){
   scope.clear();model=null;modelTicket=null;
+  resetSymphonySession();
   $('symphony-file').value='';
   $('symphony-ack').checked=false;
   $('symphony-message').textContent='No local snapshot loaded.';
@@ -35,6 +46,8 @@ export function clearSymphony(){
 export function refreshSymphony(){if(model&&!scope.accepts(modelTicket,selected())){clearSymphony();return;}renderSymphony($('symphony-result'),model,selected());}
 export function initSymphony({repository,isActive}){
   selected=repository;active=isActive;
+  $('symphony-duration').onchange=refreshSessionPreview;
+  $('symphony-agents').onchange=refreshSessionPreview;
   $('symphony-clear').onclick=clearSymphony;
   $('symphony-file').onchange=async()=>{
     const repo=selected();scope.select(repo);const ticket=scope.capture(),file=$('symphony-file').files?.[0];
