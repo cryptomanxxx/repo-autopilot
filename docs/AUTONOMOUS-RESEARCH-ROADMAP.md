@@ -89,3 +89,7 @@ Six responsive sections share the existing authenticated repository picker: Over
 ## RA-S05 repository isolation increment
 
 [RA-S05](RA-S05.md) strengthens browser lifecycle fencing and tests cross-repository/run rejection in offline reference models. No live authority or new provider requests. Production host isolation and account-wide shared-capacity enforcement remain gates. Next RA-S06 host qualification.
+
+## RA-CLOUD · Cloud Infrastructure
+
+[RA-CLOUD](RA-CLOUD.md) adds an offline retry policy and disabled Cloud Infrastructure controls. Live provisioning is a distinct, separately gated integration; existing read-only research authority is unchanged.
