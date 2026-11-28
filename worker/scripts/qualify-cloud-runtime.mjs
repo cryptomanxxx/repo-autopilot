@@ -41,8 +41,8 @@ try{
  created=true;
  await start();
  const keys=await request('/key-check');
- assert.deepEqual(keys.match,{state:'local_key_match',keyMatched:true,readAuthorized:false,provisioningAuthorized:false});
- for(const result of [keys.mismatch,keys.foreign])assert.deepEqual(result,{state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false});
+ assert.deepEqual(keys.match,{state:'local_key_match',keyMatched:true,readAuthorized:false,provisioningAuthorized:false,diagnostic:'matched'});
+ for(const [result,diagnostic] of [[keys.mismatch,'fingerprint_mismatch'],[keys.foreign,'scope_not_qualified'],[keys.missing,'secret_missing'],[keys.format,'pem_format_invalid'],[keys.invalidDer,'private_import_failed']])assert.deepEqual(result,{state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false,diagnostic});
  const seed=await request('/seed','POST');assert.equal(seed.state,'intent');assert.equal(seed.attempts,1);assert.equal(seed.polls,0);
  await stop();await start();
  const restored=await request('/inspect');assert.equal(restored.state,'intent');assert.equal(restored.attempts,1);
