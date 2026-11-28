@@ -1,3 +1,4 @@
+import {qualifyWorkerKey} from '../src/oci-worker-key.js';
 // Local test Worker only. Never imported by production index.js.
 import {DurableObject} from 'cloudflare:workers';
 import {CloudScheduler} from '../src/cloud-scheduler.js';
@@ -29,6 +30,15 @@ export default {async fetch(request,env){
  if(url.hostname!=='127.0.0.1')return new Response('Not found',{status:404});
  const stub=env.FIXTURE.get(env.FIXTURE.idFromName('fixture'));
  const ref=env.CLOUD_REFERENCE.get(env.CLOUD_REFERENCE.idFromName(scope));
+ if(request.method==='GET'&&url.pathname==='/key-check'){
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const der=new Uint8Array(await crypto.subtle.exportKey('pkcs8',pair.privateKey));
+  const pem='-----BEGIN PRIVATE KEY-----\n'+btoa(String.fromCharCode(...der))+'\n-----END PRIVATE KEY-----';
+  const spki=await crypto.subtle.exportKey('spki',pair.publicKey);
+  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('MD5',spki)),x=>x.toString(16).padStart(2,'0')).join(':');
+  const pins={OCI_READ_REPOSITORY:scope,OCI_READ_REGION:'eu-stockholm-1',OCI_READ_STACK_ID:'ocid1.ormstack.oc1.eu-stockholm-1.synthetic',OCI_READ_TENANCY_ID:'ocid1.tenancy.oc1..synthetic',OCI_READ_USER_ID:'ocid1.user.oc1..synthetic',OCI_READ_COMPARTMENT_ID:'ocid1.tenancy.oc1..synthetic',OCI_READ_FINGERPRINT:fingerprint,OCI_READ_STACK_NAME:'debatt-ai-research-01',OCI_READ_PRIVATE_KEY:pem};
+  return Response.json({match:await qualifyWorkerKey(pins,scope),mismatch:await qualifyWorkerKey({...pins,OCI_READ_FINGERPRINT:(fingerprint[0]==='0'?'1':'0')+fingerprint.slice(1)},scope),foreign:await qualifyWorkerKey(pins,'other/repo')});
+ }
  if(request.method==='GET'&&url.pathname==='/idle')return Response.json(await ref.status(scope,now));
  if(request.method==='GET'&&url.pathname==='/inspect')return Response.json(await stub.inspect());
  if(request.method==='POST'&&url.pathname==='/seed')return Response.json(await stub.seed());
