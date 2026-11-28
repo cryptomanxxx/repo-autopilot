@@ -1,3 +1,4 @@
+import {normalizeOciPem} from './oci-pem.js';
 // Server-local cryptographic check. No network, logging, export of private key or authority.
 import {importOciKey} from './oci-read.js';
 import {ociReadPreflight} from './oci-read-preflight.js';
@@ -19,9 +20,9 @@ export async function qualifyWorkerKey(env,repository){
  const result={state:'blocked',keyMatched:false,readAuthorized:false,provisioningAuthorized:false};
  const fail=diagnostic=>({...result,diagnostic});
  if(preflight.blockers.some(x=>!permanent.includes(x)))return fail('scope_not_qualified');
- const pem=env.OCI_READ_PRIVATE_KEY;
+ let pem=env.OCI_READ_PRIVATE_KEY;
  if(typeof pem!=='string'||pem.length===0)return fail('secret_missing');
- if(pem.length>16000||!/^-----BEGIN PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PRIVATE KEY-----\s*$/.test(pem))return fail('pem_format_invalid');
+ try{pem=normalizeOciPem(pem);}catch{return fail('pem_format_invalid');}
  let stage='private_import_failed';
  try{
   const key=await importOciKey(pem);

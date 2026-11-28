@@ -1,3 +1,4 @@
+import {normalizeOciPem} from './oci-pem.js';
 // Unconnected server-only adapter. No production permit issuer or route.
 const HOST='resourcemanager.eu-stockholm-1.oraclecloud.com';
 const stackPattern=/^ocid1\.ormstack\.oc1\.eu-stockholm-1\.[a-z0-9]{1,200}$/;
@@ -21,7 +22,7 @@ export async function signStackRead(config){
  return signRead(config,HOST,'/20180917/stacks/'+config.stackId);
 }
 export async function importOciKey(pem){
- if(typeof pem!=='string'||pem.length>16000||!/^-----BEGIN PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PRIVATE KEY-----\s*$/.test(pem))throw new Error('Expected PKCS8 PEM');
+ pem=normalizeOciPem(pem);
  try{
   const raw=Uint8Array.from(atob(pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'')),c=>c.charCodeAt(0));
   return await crypto.subtle.importKey('pkcs8',raw,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
