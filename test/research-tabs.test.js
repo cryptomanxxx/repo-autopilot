@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RESEARCH_SECTIONS,researchSection,nextResearchSection,initResearchTabs} from '../worker/public/research-tabs.js';
-test('exact six navigation sections and safe fallback',()=>{
- assert.deepEqual(RESEARCH_SECTIONS,['overview','symphony','dare','codex','evidence','safety']);
+test('exact seven navigation sections and safe fallback',()=>{
+ assert.deepEqual(RESEARCH_SECTIONS,['overview','symphony','dare','codex','evidence','safety','cloud']);
  assert.equal(researchSection('unknown'),'overview');assert.equal(researchSection(null),'overview');
 });
 test('keyboard navigation wraps and supports Home and End',()=>{
- assert.equal(nextResearchSection('overview','ArrowLeft'),'safety');
- assert.equal(nextResearchSection('safety','ArrowRight'),'overview');
+ assert.equal(nextResearchSection('overview','ArrowLeft'),'cloud');
+ assert.equal(nextResearchSection('cloud','ArrowRight'),'overview');
  assert.equal(nextResearchSection('dare','Home'),'overview');
- assert.equal(nextResearchSection('dare','End'),'safety');
+ assert.equal(nextResearchSection('dare','End'),'cloud');
  assert.equal(nextResearchSection('codex','Enter'),null);
 });
 test('subtab selection updates visibility, accessibility and focus without actions',()=>{
@@ -41,3 +41,5 @@ test('markup has unique ids, correct panel ownership and disabled Symphony contr
   const body=html.split('<section id="research-panel-'+panel+'"')[1].split('<section id="research-panel-')[0];assert.ok(body.includes('id="'+id+'"'));
  }
 });
+
+test('cloud controls remain disabled',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');const panel=html.split('<section id="research-panel-cloud"')[1].split('</section>')[0];for(const label of ['START AUTOMATIC RETRY','STOP'])assert.ok(panel.includes('<button type="button" disabled>'+label+'</button>'));});
