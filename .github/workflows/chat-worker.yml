@@ -33,6 +33,9 @@ jobs:
           node worker/scripts/cloud-local-config.mjs
           npx --yes wrangler@${WRANGLER_VERSION} deploy --dry-run --outdir "$RUNNER_TEMP/cloud-reference" --config worker/wrangler.cloud-local.json
           rm worker/wrangler.cloud-local.json
+      - name: Exercise local Cloudflare runtime (no deployment)
+        timeout-minutes: 8
+        run: node worker/scripts/qualify-cloud-runtime.mjs
   deploy:
     needs: build
     if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
