@@ -54,6 +54,7 @@ function chatHash() {return state.conversation?`#chat/${state.conversation}`:'#c
 function showTab(tab,{hash}={}) {
   if(state.tab==='research'&&tab!=='research'){clearDare();clearSymphony();clearSafety();clearCloudSimulation();}
   state.tab=tab;
+  clearCloudSimulation();
   if(tab==='research')refreshSafety();
   try {localStorage.setItem('autopilot-tab',tab);} catch {}
   for(const [name,panel] of [['dashboard','dashboard-view'],['chat','chat'],['research','research-view']]) {
