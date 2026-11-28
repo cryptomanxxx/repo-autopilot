@@ -26,7 +26,7 @@ export function schedulerStep(s,m,event,now){
   if(!observable(s)){
    if(m.polls>=MAX_POLLS&&now<s.expiresAt)return {run:s,monitor:m,action:'NONE'};
    const run=cloudTransition(s,{...event,type:'tick'},now);
-   return {run,monitor:{...m,nextPollAt:null,reservation:null},action:run.phase==='intent'?'SIMULATED_INTENT_RECORDED':'NONE'};
+   return {run,monitor:{...m,reservation:null},action:run.phase==='intent'?'SIMULATED_INTENT_RECORDED':'NONE'};
   }
   if(m.reservation)return {run:s,monitor:{...m,reservation:null,nextPollAt:now+POLL_INTERVAL},action:'NONE'};
   if(now>=s.expiresAt)return {run:s,monitor:m,action:'NONE'};
@@ -47,7 +47,7 @@ export function schedulerStep(s,m,event,now){
   }else if(event.observation==='terminal'){
    run=cloudTransition(s,{...event,type:'result'},now);
   }else reject();
-  return {run,monitor:{...m,reservation:null,nextPollAt:observable(run)?now+POLL_INTERVAL:null},action:'NONE'};
+  return {run,monitor:{...m,reservation:null,nextPollAt:terminal.has(run.phase)?null:now+POLL_INTERVAL},action:'NONE'};
  }
  if(event.type==='abandon_observation'){
   if(!m.reservation||event.number!==m.reservation.number||event.token!==m.reservation.token||now<m.reservation.at+30000)reject();
