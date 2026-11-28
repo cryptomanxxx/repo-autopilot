@@ -102,3 +102,39 @@ Operator confirmed original PEM ends with END PRIVATE KEY followed by a separate
 ## RA-CLOUD-06D-B2f — observed local key match and remaining evidence
 
 Operator screenshot on 2026-11-28 after #134 reports `API signing key: local fingerprint match`, four outstanding checks, server reference not configured, live installation disabled and actual cost unknown. This is operator-observed production evidence of local cryptographic qualification, not independent OCI authentication. Compose current preflight and freshly computed key result server-side; remove only the signing-key blocker when the current local result matches. Never trust a client flag, stored screenshot or past result to remove a blocker. Account evidence, effective read-only IAM verification and trusted read permit issuer remain required; all authority and cost verification flags stay false. The owner-only status reports required cost evidence categories without accepting or persisting operator claims. Before any live read, collect account-mode/no-upgrade evidence, included compute/storage and ancillary cost limits, Cloudflare plan/shared usage/hard limits. Existing offline cost assessor remains non-authorizing. The proposed instance, scope and zero additional budget are unchanged; actual costs unknown. No OCI calls or provisioning. Synthetic tests added; local tests not executed.
+
+## RA-CLOUD-06D-B3 — operator-observed account cost and quota evidence
+
+Operator console observations collected 2026-11-29 (local time; Cloudflare Durable Objects statistics explicitly dated 2026-11-28). This is a sanitized historical record, not provider-authenticated evidence, a current reservation, a permit, or a billing guarantee. No screenshots, account identifiers, payment details or secrets are committed.
+
+### Oracle Cloud
+
+Operator reported Plan Type Free Tier, start 2026-11-28, active Universal Credits Infrastructure subscription with displayed SEK 0.00 and period 2026-11-28 through 2026-12-27; no payment method displayed. Console banner confirms an active Free Trial and restriction to Always Free resources after the trial. A displayed zero amount is not a comprehensive billing audit.
+
+Stockholm root-compartment Compute observations:
+
+| Limit | Service limit | Usage | Available |
+| --- | ---: | ---: | ---: |
+| standard-a1-core-regional-count | 16 | 0 | 16 |
+| standard-a1-memory-regional-count | 96 GB | 0 | 96 GB |
+| standard-a1-core-count (AD-1) | Dynamic | 0 | Dynamic |
+| standard-a1-memory-count (AD-1) | Dynamic | 0 | Dynamic |
+
+Stockholm regional Block Volume observations:
+
+| Limit | Service limit | Usage | Available |
+| --- | ---: | ---: | ---: |
+| total-free-storage-gb-regional | 200 GB | 0 | 200 GB |
+| free-backup-count | 5 | 0 | 5 |
+
+The regional trial-era compute limits exceed the proposed 2 OCPU / 12 GB configuration, but are not permanent free entitlements or physical host capacity. Retain the conservative published 1,500 OCPU-hours / 9,000 GB-hours per month policy in 06C, 50 GB boot volume and no paid upgrade or trial-credit dependence. Observed zero current usage is not proof of zero accumulated monthly usage. Confirm home region independently, actual monthly consumption and account-wide inventory, explicit storage performance inclusion, image/licensing, network and ancillary costs, and current plan eligibility before activation.
+
+### Cloudflare
+
+Billing Subscriptions shows Workers Free active, no payment method on file and an offer to upgrade to Workers Paid (not activated). Workers & Pages overview shows Today: 5,684 / 100,000 requests and 14,986 / 200,000 observability events. Dashboard date for this overview is not explicit; do not combine it with the dated Durable Objects snapshot as a single accounting interval.
+
+Durable Objects overview for November 28 shows four listed bindings, approximately 8.79k requests, 50.5 GB-seconds duration, 614.4 kB total SQL storage, 247.96k SQL rows read, 6.11k SQL rows written, zero KV storage and zero KV operations. These rounded historical observations suggest headroom relative to the published Workers Free limits, not guaranteed remaining quota. Billing / Billable usage shows No data for Spectrum in the current month only; it is a daily refreshed estimate, not proof of zero charges across all products.
+
+### Remaining gates and next increment
+
+Keep all runtime authority flags false and the existing preflight blockers intact. No changes to application code, IAM, secrets, production bindings, alarms, deployment configuration or cloud resources. No provider API calls or provisioning. The operator observations do not satisfy the five-minute freshness requirement in the offline cost assessor and must never be converted into a trusted attestation. Next qualify a bounded operational budget for shared Cloudflare usage (requests, duration, rows, storage and exhaustion behavior), verify remaining OCI cost and effective read-only IAM conditions, then design the trusted scope-bound short-lived read permit and independently enforce its request budget before any controlled live read. Unknown or stale evidence must fail closed; no automatic paid fallback. Documentation-only increment; no local tests executed.
