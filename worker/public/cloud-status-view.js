@@ -15,7 +15,9 @@ export function initCloudStatus({api,repository,isActive}){
    if(!current())return;
    if(value?.repository?.toLowerCase()!==scope.toLowerCase()||value.mode!=='offline_reference'||value.liveAuthorized!==false||value.costVerified!==false||!['not_configured','unavailable','idle','waiting','plan_ready','intent','reconcile_required','job_pending','succeeded','stopped','blocked','exhausted'].includes(value.state))throw Error('Invalid status');
    const count=Number.isInteger(value.attempts)&&Number.isInteger(value.maxAttempts)?' · Attempts '+value.attempts+'/'+value.maxAttempts:'';
-   output.textContent='Server reference: '+value.state+count+' · Live installation disabled; actual cost unknown.';
+   const preflight=value.ociConnection;
+   const pending=preflight?.state==='blocked'&&preflight.readAuthorized===false&&preflight.provisioningAuthorized===false&&preflight.costVerified===false&&preflight.repository===value.repository&&Array.isArray(preflight.blockers)&&preflight.blockers.every(x=>typeof x==='string'&&/^[a-z_]{1,80}$/.test(x))?preflight.blockers.length:null;
+   output.textContent='Server reference: '+value.state+count+' · OCI read: blocked'+(pending===null?' (preflight unavailable)':' ('+pending+' outstanding checks)')+' · Live installation disabled; actual cost unknown.';
   }catch{if(current())output.textContent='Server reference unavailable. Live installation disabled.';}
   finally{if(current())button.disabled=false;}
  };
