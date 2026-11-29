@@ -62,7 +62,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
   $('symphony-probe-run').onclick=async()=>{
     if(probeBusy||!isProbeActive()||!api)return;
     const repo=selected(),raw=$('symphony-probe-pr').value;
-    if(repo!==home()||! /^[1-9]\\d{0,8}$/.test(raw)){$('symphony-probe-status').textContent='Select the home repository and enter a valid open PR number.';return;}
+    if(repo!==home()||! /^[1-9]\d{0,8}$/.test(raw)){$('symphony-probe-status').textContent='Select the home repository and enter a valid open PR number.';return;}
     const epoch=++probeEpoch;probeBusy=true;$('symphony-probe-run').disabled=true;$('symphony-probe-result').hidden=true;$('symphony-probe-result').textContent='';$('symphony-probe-status').textContent='Reading GitHub evidence…';
     try{
       const result=await api('/api/symphony/ci-probe',{repository:repo,number:Number(raw)},45000);
