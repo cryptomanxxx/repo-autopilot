@@ -44,3 +44,16 @@ test('scope mismatch and time budget block evidence',async()=>{
  let i=0;assert.equal((await run(()=>{},{clock:()=>++i===4?now+30001:now})).result.state,'unavailable');
  assert.equal((await run(()=>{},{token:''})).calls,0);
 });
+
+test('summary marker does not exempt unrecognized substantive content',async()=>{
+ for(const patch of [
+  b=>b+'\nThe implementation silently drops records.',
+  b=>b.replace('Completed','Completed but drops records'),
+  b=>b.replace('>time</time>','>Potential defect</time>'),
+  b=>b+'\n<!-- extra finding -->',
+  b=>b.replace('2026-11-29T03:59:30Z','2026-11-29T05:00:00Z')
+ ]){
+  const {result:r}=await run(d=>{const c=d['/repos/owner/repo/issues/167/comments'][0];c.body=patch(c.body);});
+  assert.equal(r.state,'observed-history');assert.deepEqual(r.observation.nonInlineFindings,[{kind:'issue-comment',id:'789',commit:null}]);assert.equal(r.observation.positiveReview,null);assert.equal(r.observation.complete,false);
+ }
+});
