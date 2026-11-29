@@ -134,3 +134,10 @@ Treat classic protection 404 as explicitly unverified rather than absent. Contin
 #### PR #174 P2 remediation
 
 Diagnostic counts now match by context and accept any App for explicitly unbound requirements (appId=null); pinned requirements still require exact App identity. Added route regression covering successful and failed unbound checks, pinned and wrong-App checks, unrelated contexts and unchanged qualification fences. Counts remain observational, not approval. Local tests not run; fresh CI/Codex pending.
+
+
+### RA-SYMPHONY-14F — Experiment 5 candidate
+
+PR #174 merged at 935c2a8279cc19007bec117fa880407a5a336c23 after CI, exact-head Codex clearance and resolution of the P2 finding. Main CI [46257847745](https://github.com/cryptomanxxx/repo-autopilot/actions/runs/46257847745) succeeded. Worker run [46257847756](https://github.com/cryptomanxxx/repo-autopilot/actions/runs/46257847756) reported successful deployment. Register #174 as partial progress.
+
+Use the open PR carrying this documentation as the fifth manual diagnostic candidate. After successful deployment and candidate CI, refresh the signed-in home repository browser, open Autonomous Research → Symphony, enter the actual candidate PR number and run one diagnostic. Record sanitized output: classic protection status, effective rules, required context and integration ID, exact-head check/status counts, matching successful checks, policy digest and all authorization flags, or the specific blocker. Expect classic 404 to remain explicitly unverified while active rules may permit read-only observation. Compare with experiments 3 and 4 and operator-visible required context test from GitHub Actions. A matching check count does not establish policy completeness, rerun authority or authorization. Experiment 5 remains pending. Documentation and metadata only; no new permissions, resources, automatic retries or agent execution. Keep candidate open until result captured.
