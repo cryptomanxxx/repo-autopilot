@@ -1575,3 +1575,36 @@ test('Symphony probe reports denied branch protection without exposing provider 
  const response=await handle(post('/api/symphony/ci-probe',auth,{repository:repo,number:7}),env,{fetchImpl});
  const r=await response.json();assert.equal(r.state,'blocked');assert.equal(r.mergeAuthorized,false);assert.ok(r.requests.some(x=>x.resource==='branch-protection'&&x.status===403));assert.doesNotMatch(JSON.stringify(r),/private provider body/);
 });
+
+test('Symphony probe retains single-flight lock until failed parallel reads settle',async()=>{
+ const calls=[],{env}=environment(),auth=await session(env,github({calls}));
+ const repo='owner/repo',head='a'.repeat(40),at='2026-10-01T00:00:00Z';
+ let release,notifyAbort,readCount=0;
+ const aborted=new Promise(resolve=>{notifyAbort=resolve;});
+ const fetchImpl=async(url,options)=>{
+  readCount++;
+  const path=new URL(url).pathname.replace('/repos/'+repo,'');
+  if(path==='')return Response.json({full_name:repo,default_branch:'main'});
+  if(path==='/pulls/7')return Response.json({number:7,state:'open',draft:false,head:{sha:head,repo:{full_name:repo}},base:{sha:'b'.repeat(40),ref:'main',repo:{full_name:repo}},updated_at:at});
+  if(path==='/branches/main/protection')return Response.json({message:'denied'},{status:403});
+  if(path==='/rules/branches/main')return new Promise(resolve=>{
+   release=()=>resolve(Response.json([]));
+   if(options.signal.aborted)notifyAbort();else options.signal.addEventListener('abort',notifyAbort,{once:true});
+  });
+  throw Error('unexpected resource');
+ };
+ const send=()=>handle(post('/api/symphony/ci-probe',auth,{repository:repo,number:7}),env,{fetchImpl});
+ let finished=false;
+ const first=send().then(r=>{finished=true;return r;});
+ await Promise.race([aborted,first.then(()=>{throw Error('probe returned before cancellation');})]);
+ try{
+  assert.equal(finished,false);
+  const count=readCount;
+  assert.equal((await send()).status,429);
+  assert.equal(readCount,count);
+ }finally{release();}
+ const response=await first,r=await response.json();
+ assert.equal(r.state,'blocked');assert.ok(r.requests.every(x=>x.settled===true));
+ assert.ok(r.requests.some(x=>x.resource==='effective-rules'&&x.status===200));
+ assert.equal(r.mergeAuthorized,false);
+});
