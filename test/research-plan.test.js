@@ -111,8 +111,8 @@ test('board assigns each visible milestone exactly once by evidence status',()=>
  const groups=[{title:'Track A',items:['merged','open','unverified','unmapped','unexpected'].map((state,i)=>({id:String(i),state,pr:null}))}];
  const before=JSON.stringify(groups);
  const columns=researchBoardColumns(groups);
- assert.deepEqual(columns.map(c=>c.state),['unmapped','open','unverified','merged']);
- assert.deepEqual(columns.map(c=>c.items.map(e=>e.item.id)),[['3'],['1'],['2','4'],['0']]);
+ assert.deepEqual(columns.map(c=>c.state),['unmapped','partial','open','unverified','merged']);
+ assert.deepEqual(columns.map(c=>c.items.map(e=>e.item.id)),[['3'],[],['1'],['2','4'],['0']]);
  assert.equal(JSON.stringify(groups),before);
  assert.equal(researchBoardColumns(filterResearchGroups(groups,{state:'merged'})).flatMap(c=>c.items).length,1);
 });
@@ -124,8 +124,8 @@ test('board shares filters and evidence inspector, with empty columns and refres
   descendants(container).find(n=>n.tag==='button'&&n.textContent==='Board').onclick();
   const columns=()=>descendants(container).filter(n=>n.className==='rp-board-column');
   const cards=()=>descendants(container).filter(n=>n.className==='rp-node rp-board-card');
-  assert.equal(columns().length,4);assert.equal(cards().length,2);
-  assert.equal(columns().filter(n=>descendants(n).some(e=>e.textContent==='No matching milestones')).length,2);
+  assert.equal(columns().length,5);assert.equal(cards().length,2);
+  assert.equal(columns().filter(n=>descendants(n).some(e=>e.textContent==='No matching milestones')).length,3);
   cards().find(n=>n.dataset.state==='merged').onclick();
   assert.ok(descendants(container).some(n=>n.href==='https://github.com/owner/repo/pull/100'));
   const search=descendants(container).find(n=>n.type==='search');search.value='Future';search.oninput();
@@ -216,12 +216,43 @@ test('graph and network show separate direct PR links below mapped milestone but
    const mapped=cards.find(n=>n.dataset.state==='merged'),unmapped=cards.find(n=>n.dataset.state==='unmapped');
    assert.equal(mapped.children[0].tag,'button');
    const a=mapped.children[1];assert.equal(a.tag,'a');assert.equal(a.textContent,'PR #100');assert.equal(a.href,'https://github.com/owner/repo/pull/100');assert.equal(a.target,'_blank');assert.equal(a.rel,'noopener noreferrer');
-   assert.equal(unmapped.children[1].textContent,'No PR mapping');assert.ok(!descendants(unmapped).some(n=>n.tag==='a'));
+   assert.equal(unmapped.children[1].textContent,'No PR assigned');assert.ok(!descendants(unmapped).some(n=>n.tag==='a'));
    mapped.children[0].onclick();assert.equal(mapped.children[0].attrs['aria-pressed'],'true');
    assert.ok(descendants(container).some(n=>n.textContent==='View PR #100'));
   }
   renderResearchPlan({repository,snapshot:await readResearchPlan(client({...merged,merged:false}),repository),container,status});
   assert.ok(descendants(container).some(n=>n.className==='rp-node-pr'&&n.href==='https://github.com/owner/repo/pull/100'));
   assert.ok(!descendants(container).some(n=>n.className?.split(' ').includes('rp-node-card')&&n.dataset.state==='merged'));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('partial progress is independently verified and never satisfies a dependency',async()=>{
+ const body=dependencyManifest({pr:null,progressPrs:[100,101],dependsOn:[]},{dependsOn:['one']});
+ const c=client(merged,body),original=c.api;
+ c.api=async path=>path==='pulls/101'?{...merged,number:101,state:'open',merged:false}:original(path);
+ const result=await readResearchPlan(c,repository),first=result.groups[0].items[0],second=result.groups[1].items[0];
+ assert.equal(first.state,'partial');assert.deepEqual(first.progressEvidence,[{pr:100,state:'merged'},{pr:101,state:'open'}]);
+ assert.equal(second.dependencyState,'waiting');assert.deepEqual(second.waitingFor,['one']);
+ assert.equal(filterResearchGroups(result.groups,{query:'PR #101'})[0].items[0].id,'one');
+});
+test('unverified progress is not partial evidence and completion mapping remains independent',async()=>{
+ const body=dependencyManifest({pr:null,progressPrs:[101]},{});
+ assert.equal((await readResearchPlan(client(merged,body),repository)).groups[0].items[0].state,'unverified');
+ const completed=dependencyManifest({progressPrs:[101]},{});
+ assert.equal((await readResearchPlan(client(merged,completed),repository)).groups[0].items[0].state,'merged');
+});
+test('progress references are bounded and cannot duplicate completion or each other',()=>{
+ for(const progressPrs of [[100],[101,101],null,['101'],Array.from({length:9},(_,i)=>101+i)])assert.throws(()=>validateResearchManifest(dependencyManifest({progressPrs},{})));
+ const body={version:1,groups:[{title:'A',source:'a.md',items:Array.from({length:4},(_,i)=>({id:String(i),label:'Work',pr:null,progressPrs:Array.from({length:7},(_,j)=>i*7+j+1)}))}]};
+ assert.throws(()=>validateResearchManifest(body),/Too many PR references/);
+});
+test('partial cards show all mapped progress links without a completion check',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const snapshot=await readResearchPlan(client(merged,dependencyManifest({pr:null,progressPrs:[100,101]},{})),repository),container=fakeNode('div'),status=fakeNode('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  const card=descendants(container).find(n=>n.className==='rp-node-card'&&n.dataset.state==='partial');
+  assert.ok(card);assert.deepEqual(card.children.slice(1).map(n=>n.textContent),['PR #100 · Merged','PR #101 · Unverified']);
+  card.children[0].onclick();assert.ok(descendants(container).some(n=>n.textContent==='Progress PR #100 — Merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

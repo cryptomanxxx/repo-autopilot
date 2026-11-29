@@ -12,10 +12,13 @@ export function validateResearchManifest(m){
    seen.add(i.id);
    if(i.pr!==null&&(!Number.isSafeInteger(i.pr)||i.pr<1))throw new Error('Invalid PR reference');
    if(i.pr!==null)prs.add(i.pr);
+   const progressPrs=Object.hasOwn(i,'progressPrs')?i.progressPrs:[];
+   if(!Array.isArray(progressPrs)||progressPrs.length>8||progressPrs.some(n=>!Number.isSafeInteger(n)||n<1||n===i.pr)||new Set(progressPrs).size!==progressPrs.length)throw new Error('Invalid progress PR references');
+   for(const n of progressPrs)prs.add(n);
    if(prs.size>24)throw new Error('Too many PR references');
    const dependsOn=Object.hasOwn(i,'dependsOn')?i.dependsOn:null;
    if(Object.hasOwn(i,'dependsOn')&&(!Array.isArray(dependsOn)||dependsOn.length>16||dependsOn.some(id=>!clean(id,100))||new Set(dependsOn).size!==dependsOn.length))throw new Error('Invalid milestone dependencies');
-   return {id:i.id,label:i.label,pr:i.pr,dependsOn};
+   return {id:i.id,label:i.label,pr:i.pr,progressPrs,dependsOn};
   })};
  });
  const byId=new Map(groups.flatMap(g=>g.items.map(i=>[i.id,i])));
@@ -66,7 +69,7 @@ export async function readResearchPlan(client,repository){
   if(bytes.length!==file.size)throw new Error('Size mismatch');
   groups=validateResearchManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
  }catch{return {repository,branch,sha,state:'invalid',groups:[]};}
- const numbers=[...new Set(groups.flatMap(g=>g.items.map(i=>i.pr)).filter(n=>n!==null))];
+ const numbers=[...new Set(groups.flatMap(g=>g.items.flatMap(i=>[i.pr,...i.progressPrs])).filter(n=>n!==null))];
  const evidence=new Map();
  // Bounded exact PR reads, independent of dashboard sample; no title-based inference.
  for(let offset=0;offset<numbers.length;offset+=4)await Promise.all(numbers.slice(offset,offset+4).map(async n=>{
@@ -76,5 +79,5 @@ export async function readResearchPlan(client,repository){
    evidence.set(n,scoped&&p.merged===true&&p.state==='closed'&&typeof p.merged_at==='string'&&Number.isFinite(Date.parse(p.merged_at))?'merged':scoped&&p.state==='open'?'open':'unverified');
   }catch(e){if(e?.status===401)throw e;evidence.set(n,'unverified');}
  }));
- return {repository,branch,sha,state:'loaded',groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,state:i.pr===null?'unmapped':evidence.get(i.pr)||'unverified'}))})))};
+ return {repository,branch,sha,state:'loaded',groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,progressEvidence:i.progressPrs.map(pr=>({pr,state:evidence.get(pr)||'unverified'})),state:i.pr!==null?evidence.get(i.pr)||'unverified':i.progressPrs.some(n=>['open','merged'].includes(evidence.get(n)))?'partial':i.progressPrs.length?'unverified':'unmapped'}))})))};
 }

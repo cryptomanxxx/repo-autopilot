@@ -1,11 +1,13 @@
-import {mountResearchNetwork} from './research-network.js?v=151';
+import {mountResearchNetwork} from './research-network.js?v=154';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
  if(snapshot?.repository!==repository||snapshot.state!=='loaded'||!Array.isArray(snapshot.groups))return null;
  return snapshot.groups;
 }
-const STATES={merged:'✓ Merged implementation',open:'○ Open PR',unverified:'? PR evidence unavailable',unmapped:'○ No PR mapping'};
-const stateLabel=i=>STATES[i.state]||'Unknown evidence';
+const STATES={merged:'✓ Merged implementation',open:'○ Open PR',unverified:'? PR evidence unavailable',unmapped:'○ No PR assigned',partial:'◐ Partial implementation evidence'};
+const stateLabel=i=>i.state==='unmapped'&&i.dependencyState==='waiting'?'Awaiting prerequisites':STATES[i.state]||'Unknown evidence';
+const progressRefs=i=>i.progressEvidence||[];
+const evidenceLabel=p=>({merged:'Merged',open:'Open',unverified:'Unverified'})[p.state]||'Unverified';
 const dependencyLabel=i=>({unknown:'Prerequisites not fully declared',waiting:'Waiting for prerequisite merge evidence','merge-prerequisites-met':'Declared merge prerequisites met'})[i.dependencyState]||'Prerequisites not assessed';
 export function researchGraphLayout(groups){
  // Separate track cards keep every milestone reachable on small screens.
@@ -15,13 +17,13 @@ export function filterResearchGroups(groups,{query='',track='',state=''}={}){
  const q=query.trim().toLowerCase();
  return groups.filter(g=>!track||g.title===track).map(g=>({...g,items:g.items.filter(i=>{
   if(state&&i.state!==state)return false;
-  return !q||[g.title,i.id,i.label,i.pr===null?'':'PR #'+i.pr,i.pr===null?'':String(i.pr)].some(v=>String(v).toLowerCase().includes(q));
+  return !q||[g.title,i.id,i.label,i.pr===null?'':'PR #'+i.pr,i.pr===null?'':String(i.pr),...progressRefs(i).flatMap(p=>['PR #'+p.pr,String(p.pr)])].some(v=>String(v).toLowerCase().includes(q));
  })})).filter(g=>g.items.length);
 }
 export function researchBoardColumns(groups){
- const columns=['unmapped','open','unverified','merged'].map(state=>({state,items:[]}));
+ const columns=['unmapped','partial','open','unverified','merged'].map(state=>({state,items:[]}));
  for(const g of groups)for(const item of g.items){
-  const column=columns.find(c=>c.state===item.state)||columns[2];
+  const column=columns.find(c=>c.state===item.state)||columns.find(c=>c.state==='unverified');
   column.items.push({item,track:g.title});
  }
  return columns;
@@ -83,7 +85,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    for(const g of visible){
     const section=el('section',undefined,'rp-track');section.append(el('h4',g.title),source(g));
     const list=el('ul');
-    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));list.append(row);}
+    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));for(const p of progressRefs(i))row.append(link(' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));list.append(row);}
     section.append(list);panel.append(section);
    }
    return;
@@ -111,17 +113,25 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    if(item.waitingFor?.length)detail.append(el('p','Waiting for: '+item.waitingFor.join(', ')));
    if(item.unknownDependencies?.length)detail.append(el('p','Undeclared prerequisites: '+item.unknownDependencies.join(', ')));
    if(item.pr!==null)detail.append(link('View PR #'+item.pr,base+'/pull/'+item.pr));
+   if(progressRefs(item).length){
+    detail.append(el('h4','Partial implementation evidence'),el('p','Progress PRs do not satisfy milestone completion or dependency gates.','muted small'));
+    for(const p of progressRefs(item))detail.append(link('Progress PR #'+p.pr+' — '+evidenceLabel(p),base+'/pull/'+p.pr));
+   }
   }
   function makeNode(i){
    const b=button(i.id,()=>showDetail(i.id));b.className='rp-node';b.dataset.state=i.state;b.dataset.dependency=i.dependencyState||'unknown';
    b.setAttribute('aria-label',i.id+' — '+stateLabel(i)+' — '+dependencyLabel(i));b.setAttribute('aria-pressed','false');
-   b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));buttons.set(i.id,b);return b;
+   b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':i.state==='partial'?'◐':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));buttons.set(i.id,b);return b;
   }
   function wrapNode(i){
    const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;
    card.append(makeNode(i));
    if(Number.isSafeInteger(i.pr)&&i.pr>0){const a=link('PR #'+i.pr,base+'/pull/'+i.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+i.pr+' for '+i.id+' on GitHub (new tab)');card.append(a);}
-   else card.append(el('span','No PR mapping','rp-node-no-pr'));
+   for(const p of progressRefs(i)){
+    const a=link('PR #'+p.pr+' · '+evidenceLabel(p),base+'/pull/'+p.pr);a.className='rp-node-pr rp-progress-pr';
+    a.setAttribute('aria-label','Open progress PR #'+p.pr+' for '+i.id+' ('+evidenceLabel(p)+')');card.append(a);
+   }
+   if(i.pr===null&&!progressRefs(i).length)card.append(el('span',i.dependencyState==='waiting'?'Awaiting prerequisites':'No PR assigned','rp-node-no-pr'));
    return card;
   }
   if(view.mode==='board'){
@@ -134,7 +144,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
     for(const entry of column.items){
      const card=makeNode(entry.item);card.className+=' rp-board-card';
      card.append(el('span',entry.track,'rp-board-track'));
-     if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));
+     if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));for(const p of progressRefs(entry.item))card.append(el('span','Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
      section.append(card);
     }
     board.append(section);
