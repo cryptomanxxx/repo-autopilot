@@ -130,7 +130,10 @@
         {
           "id": "RA-SYMPHONY-13",
           "label": "Merge Policy configuration and authenticated session-scoped authorization",
-          "pr": null
+          "pr": null,
+          "progressPrs": [
+            160
+          ]
         }
       ]
     },
