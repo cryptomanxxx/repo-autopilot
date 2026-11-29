@@ -256,3 +256,36 @@ test('partial cards show all mapped progress links without a completion check',a
   card.children[0].onclick();assert.ok(descendants(container).some(n=>n.textContent==='Progress PR #100 — Merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('live PR declarations are exact, scoped, deduplicated and never completion evidence',async()=>{
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const plan=await readResearchPlan(client(merged),repository);
+ const p={number:155,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: two'};
+ const r=attachOpenResearchPulls(plan,[p,p,{...p,number:156,body:'Research-Milestone: two\\nResearch-Milestone: one'.replace('\\n','\n')},{...p,number:157,head:{repo:{full_name:'fork/repo'}}},{...p,number:100},{...p,number:158,body:'Research-Milestone: missing'}]);
+ assert.deepEqual(r.groups[0].items[1].livePulls,[{pr:155,state:'open'}]);
+ assert.equal(r.groups[0].items[1].state,'unmapped');assert.equal(r.unmatchedOpenPulls,3);
+ assert.equal(plan.groups[0].items[1].livePulls,undefined);
+ assert.equal(filterResearchGroups(r.groups,{query:'PR #155'})[0].items[0].id,'two');
+});
+test('bounded open PR discovery is independent of registered evidence and fails visibly',async()=>{
+ const {readResearchPlanWithOpenPulls}=await import('../worker/src/research-plan.js');
+ const c=client(merged),api=c.api;
+ c.api=async path=>path.startsWith('pulls?')?[]:api(path);
+ assert.equal((await readResearchPlanWithOpenPulls(c,repository)).livePullsState,'loaded');
+ c.api=async path=>{if(path.startsWith('pulls?'))throw new Error('offline');return api(path);};
+ const r=await readResearchPlanWithOpenPulls(c,repository);
+ assert.equal(r.livePullsState,'unavailable');assert.equal(r.groups[0].items[0].state,'merged');
+});
+test('live PR graph links have a separate status and disappear when no longer open',async()=>{
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const plan=await readResearchPlan(client(merged),repository),container=fakeNode('div'),status=fakeNode('p');
+  const p={number:155,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: two'};
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(plan,[p]),container,status});
+  const card=descendants(container).find(n=>n.className==='rp-node-card'&&n.dataset.live==='true');
+  assert.equal(card.dataset.state,'unmapped');assert.ok(descendants(card).some(n=>n.textContent==='PR #155 · Open (declared)'));
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(plan,[]),container,status});
+  assert.ok(!descendants(container).some(n=>n.dataset.live==='true'));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
