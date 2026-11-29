@@ -47,3 +47,16 @@ test('both exact Codex login spellings preserve unresolved findings',async()=>{
  }
  const {result:r}=await run(p=>p.reviewThreads.nodes[0].comments.nodes[0].author.login='chatgpt-codex-connector-other');assert.equal(r.observation.findings.length,0);
 });
+
+test('root edits between reads invalidate the projection even without PR timestamp change',async()=>{
+ for(const login of ['chatgpt-codex-connector','human']){
+  const {result:r}=await run((p,n)=>{const root=p.reviewThreads.nodes[0].comments.nodes[0];root.author.login=login;if(n===2)root.updatedAt='2026-11-29T03:59:30Z';});
+  assert.equal(r.state,'unavailable');assert.equal(r.reason,'review-changed-during-read');
+ }
+});
+test('future root timestamps are rejected for Codex and human threads',async()=>{
+ for(const login of ['chatgpt-codex-connector','human']){
+  const {result:r}=await run(p=>{const root=p.reviewThreads.nodes[0].comments.nodes[0];root.author.login=login;root.updatedAt='2026-11-29T04:00:01Z';});
+  assert.equal(r.state,'unavailable');assert.equal(r.reason,'future-or-changing-comment');
+ }
+});
