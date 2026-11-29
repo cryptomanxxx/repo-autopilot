@@ -37,7 +37,8 @@ export async function readAgentReviewThreads({assignment:a,token,fetchImpl=fetch
      ids.add(c.fullDatabaseId);if(++count>500)throw Error('comment-limit');
     }
     if(root.replyTo!==null||replies.some(c=>c.replyTo?.fullDatabaseId!==root.fullDatabaseId))throw Error('reply-parent');
-    if(root.author.login==='chatgpt-codex-connector[bot]'){
+    // GraphQL Bot.login omits the REST [bot] suffix; retain both exact spellings.
+    if(['chatgpt-codex-connector','chatgpt-codex-connector[bot]'].includes(root.author.login)){
      if(!sha(root.originalCommit?.oid))throw Error('finding-commit');
      findings.push({findingId:root.fullDatabaseId,commit:root.originalCommit.oid,createdAt:Date.parse(root.createdAt)});
     }
