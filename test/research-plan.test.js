@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {researchPlanModel,renderResearchPlan,filterResearchGroups,researchBoardColumns} from '../worker/public/research-plan.js';
-import {validateResearchManifest,readResearchPlan} from '../worker/src/research-plan.js';
+import {validateResearchManifest,readResearchPlan,assessResearchDependencies} from '../worker/src/research-plan.js';
 const repository='owner/repo',sha='a'.repeat(40);
 const manifest={version:1,groups:[{title:'Track',source:'docs/plan.md',items:[{id:'one',label:'Reference implementation',pr:100},{id:'two',label:'Future work',pr:null}]}]};
 function client(pull,body=manifest){const bytes=new TextEncoder().encode(JSON.stringify(body));return {head:async()=>({branch:'main',sha}),api:async path=>path.startsWith('contents/')?{type:'file',encoding:'base64',size:bytes.length,content:btoa(String.fromCharCode(...bytes))}:pull};}
@@ -136,5 +136,39 @@ test('board shares filters and evidence inspector, with empty columns and refres
   renderResearchPlan({repository,snapshot:updated,container,status});
   assert.equal(cards().length,2);assert.ok(cards().some(n=>n.dataset.state==='unverified'));
   assert.ok(!cards().some(n=>n.dataset.state==='merged'));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+function dependencyManifest(a,b){
+ return {version:1,groups:[{title:'A',source:'a.md',items:[{id:'one',label:'First',pr:100,...a}]},{title:'B',source:'b.md',items:[{id:'two',label:'Second',pr:null,...b}]}]};
+}
+test('dependency schema rejects unknown, self, duplicate, malformed and circular references across tracks',()=>{
+ for(const [a,b] of [[{dependsOn:['missing']},{}],[{dependsOn:['one']},{}],[{dependsOn:['two','two']},{}],[{dependsOn:null},{}],[{dependsOn:'two'},{}],[{dependsOn:['two']},{dependsOn:['one']}]]){
+  assert.throws(()=>validateResearchManifest(dependencyManifest(a,b)));
+ }
+ assert.equal(validateResearchManifest(dependencyManifest({},{}))[0].items[0].dependsOn,null);
+});
+test('dependency assessment distinguishes undeclared, waiting and verified merge prerequisites',async()=>{
+ const get=async(a,b,p=merged)=>(await readResearchPlan(client(p,dependencyManifest(a,b)),repository)).groups[1].items[0];
+ assert.equal((await get({},{})).dependencyState,'unknown');
+ assert.equal((await get({},{dependsOn:['one']})).dependencyState,'unknown');
+ assert.equal((await get({dependsOn:[]},{dependsOn:['one']})).dependencyState,'merge-prerequisites-met');
+ const waiting=await get({dependsOn:[]},{dependsOn:['one']},{...merged,merged:false});
+ assert.equal(waiting.dependencyState,'waiting');assert.deepEqual(waiting.waitingFor,['one']);
+});
+test('merged intermediate cannot conceal missing transitive merge evidence',()=>{
+ const groups=[{title:'Track',items:[{id:'a',dependsOn:[],state:'unmapped'},{id:'b',dependsOn:['a'],state:'merged'},{id:'c',dependsOn:['b'],state:'unmapped'}]}];
+ const result=assessResearchDependencies(groups)[0].items[2];
+ assert.equal(result.dependencyState,'waiting');assert.deepEqual(result.waitingFor,['a']);
+});
+test('dependency inspector retains prerequisite evidence when filtered out of the visible track',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const snapshot=await readResearchPlan(client(merged,dependencyManifest({dependsOn:[]},{dependsOn:['one']})),repository),container=fakeNode('div'),status=fakeNode('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  const search=descendants(container).find(n=>n.type==='search');search.value='Second';search.oninput();
+  descendants(container).find(n=>n.className==='rp-node').onclick();
+  assert.ok(descendants(container).some(n=>n.textContent==='Declared merge prerequisites met'));
+  assert.ok(descendants(container).some(n=>n.textContent==='one — ✓ Merged implementation'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
