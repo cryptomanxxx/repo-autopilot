@@ -118,6 +118,11 @@
           "id": "RA-SYMPHONY-11",
           "label": "Experimental optimization",
           "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-12",
+          "label": "AI agent manifest and enforceable repository review lifecycle policy",
+          "pr": null
         }
       ]
     },
@@ -222,6 +227,9 @@
           "pr": null,
           "dependsOn": [
             "RA-GRAPH-01"
+          ],
+          "progressPrs": [
+            158
           ]
         }
       ]
