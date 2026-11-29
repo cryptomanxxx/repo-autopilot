@@ -2,6 +2,7 @@
 // evidence. Does not discover policy, authenticate callers or authorize merging.
 import {MERGE_EVIDENCE_MAX_AGE_MS} from './agent-merge-policy.js';
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{40}$/.test(v);
+const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0;
 const fresh=(v,now)=>time(v)&&time(now)&&v<=now&&now-v<=MERGE_EVIDENCE_MAX_AGE_MS;
 const positive=v=>Number.isSafeInteger(v)&&v>0;
@@ -12,8 +13,8 @@ const bounded=v=>Array.isArray(v)&&v.length<=100;
 export function assessRequiredCI({assignment:a,policy:p,observation:o,now}={}){
  const unavailable=reason=>({state:'unavailable',reason,checks:null,requirements:[],mergeAuthorized:false,liveVerified:false});
  if(!a||typeof a.repository!=='string'||!/^[-\w.]{1,100}\/[-\w.]{1,100}$/.test(a.repository)||!positive(a.pr)||!label(a.base)||!sha(a.headSha))return unavailable('invalid-assignment');
- if(!p||!same(a,p)||!fresh(p.observedAt,now)||p.branchProtectionComplete!==true||p.rulesetsComplete!==true||p.effectiveRulesVerified!==true||!sha(p.policySha)||!bounded(p.required)||p.required.length===0)return unavailable('required-policy-unverified');
- if(!o||!same(a,o)||!fresh(o.observedAt,now)||o.complete!==true||!bounded(o.checks)||!bounded(o.statuses)||o.policySha!==p.policySha)return unavailable('ci-evidence-unverified');
+ if(!p||!same(a,p)||!fresh(p.observedAt,now)||p.branchProtectionComplete!==true||p.rulesetsComplete!==true||p.effectiveRulesVerified!==true||!(Object.hasOwn(p,'policyDigest')?digest(p.policyDigest):sha(p.policySha))||!bounded(p.required)||p.required.length===0)return unavailable('required-policy-unverified');
+ if(!o||!same(a,o)||!fresh(o.observedAt,now)||o.complete!==true||!bounded(o.checks)||!bounded(o.statuses)||(Object.hasOwn(p,'policyDigest')?o.policyDigest!==p.policyDigest:o.policySha!==p.policySha))return unavailable('ci-evidence-unverified');
  // A required context may be bound to a specific GitHub App. Null explicitly
  // means the provider policy allows any source, not missing source metadata.
  if(p.required.some(r=>!label(r?.context)||!(r.appId===null||positive(r.appId))||!['check','status','either'].includes(r.kind)))return unavailable('invalid-required-context');
