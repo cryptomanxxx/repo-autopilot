@@ -23,3 +23,17 @@ Local case-insensitive substring search across milestone IDs, labels, track name
 ## RA-GRAPH-04 — Research Board
 
 Adds a responsive read-only Board alongside Graph (default), Network and List. Four evidence columns (unmapped, open PR, unavailable evidence, verified merged implementation) contain each filtered milestone exactly once, with track and PR labels, visible counts, explicit empty columns and shared evidence inspector. Unknown states are grouped under unavailable evidence, never verified merged. Existing local filters and snapshot refresh drive all views. No drag-and-drop state mutation, workflow dispatch, extra API requests or scientific acceptance inference. Two synthetic regression tests added; local tests not run. Next: explicit research dependency schema and validation.
+
+## RA-GRAPH roadmap and merge evidence
+
+| Milestone | Scope | Historical PR evidence |
+|---|---|---|
+| RA-GRAPH-01 | Responsive map and evidence inspector | [#143](https://github.com/cryptomanxxx/repo-autopilot/pull/143) |
+| RA-GRAPH-02 | Network visualization and navigation | [#144](https://github.com/cryptomanxxx/repo-autopilot/pull/144) |
+| RA-GRAPH-03 | Local search and filters | [#145](https://github.com/cryptomanxxx/repo-autopilot/pull/145) |
+| RA-GRAPH-04 | Read-only evidence board | [#146](https://github.com/cryptomanxxx/repo-autopilot/pull/146) |
+| RA-GRAPH-05 | Explicit dependency schema, unknown/self/cycle checks and read-only dependency visualization | Unmapped; planned |
+| RA-GRAPH-06 | Authenticated agent-to-milestone activity evidence | Unmapped; planned |
+| RA-GRAPH-07 | Dependency-aware candidate selection subject to authorization and budget gates | Unmapped; planned |
+
+PRs 143–146 were independently checked as merged with successful CI and clear Codex review. The mappings record delivered implementation only, not verified production behavior. Planned phases do not authorize agent execution or cloud spending. No dependency edges have been invented. Existing manifest milestones remain unchanged; local tests not run for this documentation/manifest increment.
