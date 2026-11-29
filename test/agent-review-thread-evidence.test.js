@@ -4,7 +4,7 @@ import {readAgentReviewThreads} from '../worker/src/agent-review-thread-evidence
 const head='a'.repeat(40),old='b'.repeat(40),now=Date.parse('2026-11-29T04:00:00Z');
 const assignment={repository:'owner/repo',pr:165,headSha:head,base:'main',sessionId:'session',sessionRevision:2,agentId:'agent',agentRevision:3,taskId:'task',milestoneId:'RA-SYMPHONY-12',policySha:'c'.repeat(40),planSha:'d'.repeat(40)};
 function fixture(){
- const at='2026-11-29T03:59:00Z',root={fullDatabaseId:'9007199254740993',createdAt:at,updatedAt:at,author:{login:'chatgpt-codex-connector[bot]',databaseId:12},originalCommit:{oid:old},replyTo:null};
+ const at='2026-11-29T03:59:00Z',root={fullDatabaseId:'9007199254740993',createdAt:at,updatedAt:at,author:{login:'chatgpt-codex-connector',databaseId:12},originalCommit:{oid:old},replyTo:null};
  const reply={fullDatabaseId:'9007199254740994',createdAt:at,updatedAt:at,author:{login:'owner',databaseId:34},originalCommit:{oid:old},replyTo:{fullDatabaseId:root.fullDatabaseId}};
  return {data:{repository:{nameWithOwner:assignment.repository,defaultBranchRef:{name:'main'},pullRequest:{number:165,state:'OPEN',isDraft:false,headRefOid:head,baseRefName:'main',headRepository:{nameWithOwner:assignment.repository},updatedAt:at,reviewThreads:{pageInfo:{hasNextPage:false},nodes:[{id:'thread',isResolved:true,comments:{pageInfo:{hasNextPage:false},nodes:[root,reply]}}]}}}}};
 }
@@ -38,4 +38,12 @@ test('rejects future timestamps, incomplete GraphQL and clock rollback',async()=
 test('missing token makes no request and human threads remain visible',async()=>{
  assert.equal((await run(()=>{},{token:''})).calls,0);
  const {result:r}=await run(p=>p.reviewThreads.nodes[0].comments.nodes[0].author.login='human');assert.equal(r.state,'observed-inline');assert.equal(r.observation.findings.length,0);assert.equal(r.observation.threads.length,1);
+});
+
+test('both exact Codex login spellings preserve unresolved findings',async()=>{
+ for(const login of ['chatgpt-codex-connector','chatgpt-codex-connector[bot]']){
+  const {result:r}=await run(p=>{const t=p.reviewThreads.nodes[0];t.isResolved=false;t.comments.nodes[0].author.login=login;});
+  assert.equal(r.state,'observed-inline');assert.equal(r.observation.findings.length,1);assert.equal(r.observation.findings[0].findingId,'9007199254740993');assert.equal(r.observation.threads[0].resolved,false);
+ }
+ const {result:r}=await run(p=>p.reviewThreads.nodes[0].comments.nodes[0].author.login='chatgpt-codex-connector-other');assert.equal(r.observation.findings.length,0);
 });
