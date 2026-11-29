@@ -93,3 +93,16 @@
 .rp-filters label{display:grid;gap:6px;min-width:0;font-size:13px}
 .rp-filters input,.rp-filters select{box-sizing:border-box;width:100%;min-height:44px;background:#0b1220;color:inherit;border:1px solid #435975;border-radius:8px;padding:8px;font:inherit}
 .rp-filters button{min-height:44px}
+
+/* Evidence board is a read-only projection of verified PR state. */
+.rp-controls{flex-wrap:wrap}
+.rp-controls button{flex:1 1 88px}
+.rp-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:start}
+.rp-board-column{min-width:0;display:grid;gap:8px;padding:12px;border:1px solid #435975;border-top:3px solid #94a3b8;border-radius:10px;background:#141f31}
+.rp-board-column[data-state=open]{border-top-color:#81aaff}
+.rp-board-column[data-state=unverified]{border-top-color:#f5c27a}
+.rp-board-column[data-state=merged]{border-top-color:#50b98a}
+.rp-board-column h4{font-size:14px;margin:0;overflow-wrap:anywhere}
+.rp-board-column p{margin:4px 0}
+.rp-board-card{width:100%;align-items:flex-start;text-align:left;padding:10px;min-height:76px}
+.rp-board-track{font-size:11px;font-weight:400;overflow-wrap:anywhere}

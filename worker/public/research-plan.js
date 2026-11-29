@@ -17,6 +17,14 @@ export function filterResearchGroups(groups,{query='',track='',state=''}={}){
   return !q||[g.title,i.id,i.label,i.pr===null?'':'PR #'+i.pr,i.pr===null?'':String(i.pr)].some(v=>String(v).toLowerCase().includes(q));
  })})).filter(g=>g.items.length);
 }
+export function researchBoardColumns(groups){
+ const columns=['unmapped','open','unverified','merged'].map(state=>({state,items:[]}));
+ for(const g of groups)for(const item of g.items){
+  const column=columns.find(c=>c.state===item.state)||columns[2];
+  column.items.push({item,track:g.title});
+ }
+ return columns;
+}
 const views=new WeakMap();
 export function renderResearchPlan({repository,snapshot,container,status}){
  let view=views.get(container);
@@ -36,8 +44,8 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  const button=(label,fn)=>{const b=el('button',label,'secondary');b.type='button';b.onclick=fn;return b;};
  const panel=el('div',undefined,'rp-content');
  const controls=el('div',undefined,'rp-controls');
- const graphButton=button('Graph',()=>switchMode('graph')),networkButton=button('Network',()=>switchMode('network')),listButton=button('List',()=>switchMode('list'));
- controls.append(graphButton,networkButton,listButton);
+ const graphButton=button('Graph',()=>switchMode('graph')),networkButton=button('Network',()=>switchMode('network')),listButton=button('List',()=>switchMode('list')),boardButton=button('Board',()=>switchMode('board'));
+ controls.append(graphButton,networkButton,boardButton,listButton);
  const overview=el('div',undefined,'rp-overview');
  for(const [label,value] of [['Research tracks',model.length],['Milestones',items.length],['Verified merges',merged]]){
   const tile=el('div',undefined,'research-tile');tile.append(el('span',label),el('strong',String(value)));overview.append(tile);
@@ -63,7 +71,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  container.append(overview,controls,filters,matches,panel);
  function switchMode(mode){view.mode=mode;renderMode();}
  function renderMode(){
-  graphButton.setAttribute('aria-pressed',String(view.mode==='graph'));networkButton.setAttribute('aria-pressed',String(view.mode==='network'));listButton.setAttribute('aria-pressed',String(view.mode==='list'));
+  graphButton.setAttribute('aria-pressed',String(view.mode==='graph'));networkButton.setAttribute('aria-pressed',String(view.mode==='network'));listButton.setAttribute('aria-pressed',String(view.mode==='list'));boardButton.setAttribute('aria-pressed',String(view.mode==='board'));
   panel.replaceChildren();
   const visible=filterResearchGroups(model,view);
   const count=visible.reduce((sum,g)=>sum+g.items.length,0);
@@ -79,7 +87,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    }
    return;
   }
-  panel.append(el('p','Select a milestone to inspect its evidence. Connections show track membership, not research dependencies.','muted small'));
+  panel.append(el('p',view.mode==='board'?'Read-only evidence status, not a workflow queue or scientific acceptance decision. Select a milestone to inspect its evidence.':'Select a milestone to inspect its evidence. Connections show track membership, not research dependencies.','muted small'));
   const detail=el('section',undefined,'rp-detail');detail.setAttribute('aria-label','Selected milestone');
   const buttons=new Map();
   function showDetail(id){
@@ -96,6 +104,23 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    const b=button(i.id,()=>showDetail(i.id));b.className='rp-node';b.dataset.state=i.state;
    b.setAttribute('aria-label',i.id+' — '+stateLabel(i));b.setAttribute('aria-pressed','false');
    b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':'○','rp-symbol'));buttons.set(i.id,b);return b;
+  }
+  if(view.mode==='board'){
+   const board=el('div',undefined,'rp-board');
+   for(const column of researchBoardColumns(visible)){
+    const section=el('section',undefined,'rp-board-column');section.dataset.state=column.state;
+    const heading=el('h4',STATES[column.state]+' ('+column.items.length+')');
+    section.append(heading);
+    if(!column.items.length)section.append(el('p','No matching milestones','muted small'));
+    for(const entry of column.items){
+     const card=makeNode(entry.item);card.className+=' rp-board-card';
+     card.append(el('span',entry.track,'rp-board-track'));
+     if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));
+     section.append(card);
+    }
+    board.append(section);
+   }
+   panel.append(board,detail);showDetail(view.selected);return;
   }
   if(view.mode==='network'){
    mountResearchNetwork({host:panel,groups:visible,repository,makeNode,el,button});
