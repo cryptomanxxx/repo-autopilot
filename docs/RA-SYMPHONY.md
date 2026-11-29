@@ -60,3 +60,7 @@ Reads a bounded complete inline thread projection twice through authenticated Gi
 ### PR #165 P2 correction
 
 Recognize the exact GraphQL Codex login without the REST [bot] suffix, retaining both exact spellings conservatively. Updated fixture and regression coverage for unresolved findings under both spellings and a nonmatching author. Local tests not run; fresh CI/Codex verification pending.
+
+### PR #165 second P2 correction
+
+Preserve root creation and update timestamps in every thread projection (including non-Codex threads), compare both reads and reject root timestamps after observation start. Two regression tests exercise edits with unchanged PR timestamps and future updates for both Codex and human roots. Local tests not run; renewed CI/Codex verification pending.
