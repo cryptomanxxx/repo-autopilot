@@ -1,4 +1,5 @@
-import {mountResearchNetwork} from './research-network.js?v=156';
+import {mountResearchNetwork} from './research-network.js?v=158';
+import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=158';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
  if(snapshot?.repository!==repository||snapshot.state!=='loaded'||!Array.isArray(snapshot.groups))return null;
@@ -30,10 +31,16 @@ export function researchBoardColumns(groups){
  return columns;
 }
 const views=new WeakMap();
+export function resetResearchPlanView(container){const old=views.get(container);old?.clearHighlights?.();views.delete(container);}
 export function renderResearchPlan({repository,snapshot,container,status}){
  let view=views.get(container);
- if(!view||view.repository!==repository){view={repository,mode:'graph',selected:null,snapshot:null,query:'',track:'',state:''};views.set(container,view);}
+ if(!view||view.repository!==repository){view?.clearHighlights?.();view={repository,mode:'graph',selected:null,snapshot:null,query:'',track:'',state:'',latest:[],until:0,timer:null,clearHighlights:null};views.set(container,view);}
  if(view.snapshot===snapshot&&snapshot?.state==='loaded')return;
+ const changes=researchChanges(view.snapshot,snapshot);
+ view.clearHighlights?.();
+ if(snapshot?.state!=='loaded'){view.latest=[];view.until=0;}
+ else if(changes.length){view.latest=changes;view.until=Date.now()+HIGHLIGHT_MS;}
+ // Keep the latest observed batch across identical refreshes; never replay automatically.
  view.snapshot=snapshot;
  container.replaceChildren();
  const model=researchPlanModel(repository,snapshot);
@@ -58,6 +65,41 @@ export function renderResearchPlan({repository,snapshot,container,status}){
   const count=items.reduce((sum,i)=>sum+liveRefs(i).length,0);
   container.append(el('p',snapshot.livePullsState==='loaded'?'Live PR declarations: '+count+' linked; '+snapshot.unmatchedOpenPulls+' unmatched in the sampled open PRs'+(snapshot.livePullsLimited?' (sample limit reached).':'.')+' Provisional links are not completion evidence.':'Live PR discovery unavailable. Registered evidence is shown separately.','muted small'));
  }
+ const updates=el('p',undefined,'rp-update-summary');updates.setAttribute('role','status');
+ const highlight=button('Highlight latest changes',()=>{
+  if(!view.latest.length)return;
+  view.until=Date.now()+HIGHLIGHT_MS;
+  renderMode();
+ });
+ container.append(updates,highlight);
+ const marked=[];
+ function mark(node,i){
+  const change=view.latest.find(c=>c.id===i.id);
+  if(!change||Date.now()>=view.until)return;
+  node.dataset.change=change.kind;
+  const badge=el('span',change.kind==='open'?'NEW PR':change.kind==='merged'?'MERGED':change.kind==='new'?'NEW':'UPDATED','rp-change-label');
+  badge.setAttribute('title',change.label);
+  node.append(badge);marked.push({node,badge});
+ }
+ function clearMarks(){
+  if(view.timer!==null){clearTimeout(view.timer);view.timer=null;}
+  for(const {node,badge} of marked.splice(0)){
+   delete node.dataset.change;
+   if(typeof badge.remove==='function')badge.remove();
+   else if(Array.isArray(node.children))node.children=node.children.filter(c=>c!==badge);
+  }
+ }
+ view.clearHighlights=clearMarks;
+ function updateSummary(){
+  const count=view.latest.length;
+  updates.textContent=count?'Latest observed changes: '+count+' milestone'+(count===1?'':'s')+' — '+view.latest.map(c=>c.id+' ('+c.label+')').join('; '):'No changes detected since opening this plan.';
+  highlight.disabled=!count;
+  const remaining=view.until-Date.now();
+  if(remaining>0&&marked.length){
+   view.timer=setTimeout(clearMarks,remaining);
+   view.timer?.unref?.();
+  }
+ }
  const filters=el('div',undefined,'rp-filters');
  const search=el('input');search.type='search';search.placeholder='ID, description or PR number';search.maxLength=200;search.value=view.query;
  const track=el('select'),state=el('select');
@@ -79,21 +121,22 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  container.append(overview,controls,filters,matches,panel);
  function switchMode(mode){view.mode=mode;renderMode();}
  function renderMode(){
+  clearMarks();
   graphButton.setAttribute('aria-pressed',String(view.mode==='graph'));networkButton.setAttribute('aria-pressed',String(view.mode==='network'));listButton.setAttribute('aria-pressed',String(view.mode==='list'));boardButton.setAttribute('aria-pressed',String(view.mode==='board'));
   panel.replaceChildren();
   const visible=filterResearchGroups(model,view);
   const count=visible.reduce((sum,g)=>sum+g.items.length,0);
   matches.textContent='Showing '+count+' of '+items.length+' milestones';
   if(!visible.some(g=>g.items.some(i=>i.id===view.selected)))view.selected=null;
-  if(!count){panel.append(el('p','No milestones match these filters. Clear filters to see the full plan.','muted'));return;}
+  if(!count){panel.append(el('p','No milestones match these filters. Clear filters to see the full plan.','muted'));updateSummary();return;}
   if(view.mode==='list'){
    for(const g of visible){
     const section=el('section',undefined,'rp-track');section.append(el('h4',g.title),source(g));
     const list=el('ul');
-    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));for(const p of progressRefs(i))row.append(link(' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));for(const p of liveRefs(i))row.append(link(' Live PR #'+p.pr+' (declared)',base+'/pull/'+p.pr));list.append(row);}
+    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));for(const p of progressRefs(i))row.append(link(' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));for(const p of liveRefs(i))row.append(link(' Live PR #'+p.pr+' (declared)',base+'/pull/'+p.pr));mark(row,i);list.append(row);}
     section.append(list);panel.append(section);
    }
-   return;
+   updateSummary();return;
   }
   panel.append(el('p',view.mode==='board'?'Read-only evidence status, not a workflow queue or scientific acceptance decision. Select a milestone to inspect its evidence.':view.mode==='network'?'Select a milestone to inspect its evidence. Dashed arrows show explicit prerequisites; solid lines show membership.':'Select a milestone to inspect its evidence. Connections show track membership, not research dependencies.','muted small'));
   const detail=el('section',undefined,'rp-detail');detail.setAttribute('aria-label','Selected milestone');
@@ -142,7 +185,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    }
    for(const p of liveRefs(i)){const a=link('PR #'+p.pr+' · Open (declared)',base+'/pull/'+p.pr);a.className='rp-node-pr rp-live-pr';card.append(a);}
    if(i.pr===null&&!progressRefs(i).length&&!liveRefs(i).length)card.append(el('span',i.dependencyState==='waiting'?'Awaiting prerequisites':'No PR assigned','rp-node-no-pr'));
-   return card;
+   mark(card,i);return card;
   }
   if(view.mode==='board'){
    const board=el('div',undefined,'rp-board');
@@ -155,15 +198,15 @@ export function renderResearchPlan({repository,snapshot,container,status}){
      const card=makeNode(entry.item);card.className+=' rp-board-card';
      card.append(el('span',entry.track,'rp-board-track'));
      if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));for(const p of progressRefs(entry.item))card.append(el('span','Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
-     for(const p of liveRefs(entry.item))card.append(el('span','Live PR #'+p.pr+' · Open (declared)','rp-board-track'));card.dataset.live=String(liveRefs(entry.item).length>0);section.append(card);
+     for(const p of liveRefs(entry.item))card.append(el('span','Live PR #'+p.pr+' · Open (declared)','rp-board-track'));card.dataset.live=String(liveRefs(entry.item).length>0);mark(card,entry.item);section.append(card);
     }
     board.append(section);
    }
-   panel.append(board,detail);showDetail(view.selected);return;
+   panel.append(board,detail);showDetail(view.selected);updateSummary();return;
   }
   if(view.mode==='network'){
    mountResearchNetwork({host:panel,groups:visible,allGroups:model,repository,makeNode:wrapNode,el,button});
-   panel.append(detail);showDetail(view.selected);return;
+   panel.append(detail);showDetail(view.selected);updateSummary();return;
   }
   const root=el('div',repository,'rp-root');panel.append(root);
   const grid=el('div',undefined,'rp-tracks');panel.append(grid);
@@ -175,7 +218,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    for(const i of g.items)nodes.append(wrapNode(i));
    section.append(nodes);grid.append(section);
   }
-  panel.append(detail);showDetail(view.selected);
+  panel.append(detail);showDetail(view.selected);updateSummary();
  }
  renderMode();
 }
