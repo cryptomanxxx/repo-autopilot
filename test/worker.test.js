@@ -1535,3 +1535,76 @@ test('HTML and dashboard modules revalidate instead of retaining old review acti
   }
   assert.equal((await handle(request('/icon.png'),env,{fetchImpl})).headers.get('Cache-Control'),'public, max-age=3600');
 });
+
+test('Symphony live CI probe is owner scoped, CSRF protected and read only',async()=>{
+ const calls=[],{env}=environment(),auth=await session(env,github({calls}));
+ const head='a'.repeat(40),at='2026-10-01T00:00:00Z',repo='owner/repo';
+ const seen=[];
+ const fetchImpl=async(url,options)=>{
+  seen.push({url,method:options.method});
+  assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+  const path=new URL(url).pathname.replace('/repos/'+repo,'');
+  if(path==='')return Response.json({full_name:repo,default_branch:'main'});
+  if(path==='/pulls/7')return Response.json({number:7,state:'open',draft:false,head:{sha:head,repo:{full_name:repo}},base:{sha:'b'.repeat(40),ref:'main',repo:{full_name:repo}},updated_at:at});
+  if(path==='/branches/main/protection')return Response.json({required_status_checks:{strict:true,contexts:['CI'],checks:[{context:'CI',app_id:123}]}});
+  if(path==='/rules/branches/main')return Response.json([]);
+  if(path==='/commits/'+head+'/check-runs')return Response.json({total_count:1,check_runs:[{id:1,name:'CI',app:{id:123},head_sha:head,status:'completed',conclusion:'success',started_at:at,completed_at:at}]});
+  if(path==='/commits/'+head+'/status')return Response.json({sha:head,total_count:0,statuses:[]});
+  throw Error('unexpected resource');
+ };
+ const send=(body,headers={})=>handle(post('/api/symphony/ci-probe',auth,body,headers),env,{fetchImpl});
+ assert.equal((await send({repository:repo,number:7},{'X-CSRF-Token':'wrong'})).status,403);
+ assert.equal((await send({repository:'owner/other',number:7})).status,400);
+ assert.equal(seen.length,0);
+ const response=await send({repository:repo,number:7});
+ assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');
+ const result=await response.json();assert.equal(result.state,'observed');assert.equal(result.reason,'required-policy-unverified');assert.equal(result.requiredCount,1);assert.equal(result.checkCount,1);assert.equal(result.liveVerified,false);assert.equal(result.mergeAuthorized,false);assert.equal(seen.length,22);assert.equal(result.requests.length,22);assert.doesNotMatch(JSON.stringify(result),/ghu_user|api.github.com/);
+});
+test('Symphony probe reports denied branch protection without exposing provider body',async()=>{
+ const calls=[],{env}=environment(),auth=await session(env,github({calls}));
+ const repo='owner/repo',head='a'.repeat(40),at='2026-10-01T00:00:00Z';
+ const fetchImpl=async(url,options)=>{
+  assert.equal(options.method,'GET');
+  const path=new URL(url).pathname.replace('/repos/'+repo,'');
+  if(path==='')return Response.json({full_name:repo,default_branch:'main'});
+  if(path==='/pulls/7')return Response.json({number:7,state:'open',draft:false,head:{sha:head,repo:{full_name:repo}},base:{sha:'b'.repeat(40),ref:'main',repo:{full_name:repo}},updated_at:at});
+  if(path==='/branches/main/protection')return Response.json({message:'private provider body'},{status:403});
+  if(path==='/rules/branches/main')return Response.json([]);
+  throw Error('unexpected resource');
+ };
+ const response=await handle(post('/api/symphony/ci-probe',auth,{repository:repo,number:7}),env,{fetchImpl});
+ const r=await response.json();assert.equal(r.state,'blocked');assert.equal(r.mergeAuthorized,false);assert.ok(r.requests.some(x=>x.resource==='branch-protection'&&x.status===403));assert.doesNotMatch(JSON.stringify(r),/private provider body/);
+});
+
+test('Symphony probe retains single-flight lock until failed parallel reads settle',async()=>{
+ const calls=[],{env}=environment(),auth=await session(env,github({calls}));
+ const repo='owner/repo',head='a'.repeat(40),at='2026-10-01T00:00:00Z';
+ let release,notifyAbort,readCount=0;
+ const aborted=new Promise(resolve=>{notifyAbort=resolve;});
+ const fetchImpl=async(url,options)=>{
+  readCount++;
+  const path=new URL(url).pathname.replace('/repos/'+repo,'');
+  if(path==='')return Response.json({full_name:repo,default_branch:'main'});
+  if(path==='/pulls/7')return Response.json({number:7,state:'open',draft:false,head:{sha:head,repo:{full_name:repo}},base:{sha:'b'.repeat(40),ref:'main',repo:{full_name:repo}},updated_at:at});
+  if(path==='/branches/main/protection')return Response.json({message:'denied'},{status:403});
+  if(path==='/rules/branches/main')return new Promise(resolve=>{
+   release=()=>resolve(Response.json([]));
+   if(options.signal.aborted)notifyAbort();else options.signal.addEventListener('abort',notifyAbort,{once:true});
+  });
+  throw Error('unexpected resource');
+ };
+ const send=()=>handle(post('/api/symphony/ci-probe',auth,{repository:repo,number:7}),env,{fetchImpl});
+ let finished=false;
+ const first=send().then(r=>{finished=true;return r;});
+ await Promise.race([aborted,first.then(()=>{throw Error('probe returned before cancellation');})]);
+ try{
+  assert.equal(finished,false);
+  const count=readCount;
+  assert.equal((await send()).status,429);
+  assert.equal(readCount,count);
+ }finally{release();}
+ const response=await first,r=await response.json();
+ assert.equal(r.state,'blocked');assert.ok(r.requests.every(x=>x.settled===true));
+ assert.ok(r.requests.some(x=>x.resource==='effective-rules'&&x.status===200));
+ assert.equal(r.mergeAuthorized,false);
+});

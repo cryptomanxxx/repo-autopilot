@@ -2,7 +2,7 @@ import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-k
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
 import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=manifest-capacity';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
-import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession} from './symphony-view.js?v=merge-policy-160';
+import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=ci-probe-171';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
 import {initResearchTabs} from './research-tabs.js?v=activity-stream';
 import {updateRepositoryLink} from './repository-link.js';
@@ -465,10 +465,10 @@ try {
     }
     fillRepos(repositories);
     $('logout').hidden=false;$('tabs').hidden=false;$('repo-bar').hidden=false;
-    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else resetSymphonySession();if(next==='safety')refreshSafety();if(next==='plan'||next==='activity')showResearch();}});
+    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {resetSymphonySession();clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity')showResearch();}});
     initCloudSimulation({repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initCloudStatus({api,repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
-    initSymphony({repository:()=>state.repository,isActive:()=>state.tab==='research'});
+    initSymphony({api,home:()=>state.home,repository:()=>state.repository,isActive:()=>state.tab==='research',isProbeActive:()=>state.tab==='research'&&cloudTabs.current()==='symphony'});
     initSafety({repository:()=>state.repository});
     initDare({repository:()=>state.repository,isActive:()=>state.tab==='research'});
     startDashboard(api,{isVisible:()=>state.tab==='dashboard',selected:()=>state.repository});

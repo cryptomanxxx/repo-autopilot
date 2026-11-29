@@ -43,7 +43,12 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
+let probeEpoch=0,probeBusy=false;
+export function clearSymphonyProbe(){
+  probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
+}
 export function clearSymphony(){
+  clearSymphonyProbe();
   scope.clear();model=null;modelTicket=null;
   resetSymphonySession();
   $('symphony-file').value='';
@@ -52,8 +57,21 @@ export function clearSymphony(){
   renderSymphony($('symphony-result'),null,'');
 }
 export function refreshSymphony(){if(model&&!scope.accepts(modelTicket,selected())){clearSymphony();return;}renderSymphony($('symphony-result'),model,selected());}
-export function initSymphony({repository,isActive}){
+export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=isActive}){
   selected=repository;active=isActive;
+  $('symphony-probe-run').onclick=async()=>{
+    if(probeBusy||!isProbeActive()||!api)return;
+    const repo=selected(),raw=$('symphony-probe-pr').value;
+    if(repo!==home()||! /^[1-9]\d{0,8}$/.test(raw)){$('symphony-probe-status').textContent='Select the home repository and enter a valid open PR number.';return;}
+    const epoch=++probeEpoch;probeBusy=true;$('symphony-probe-run').disabled=true;$('symphony-probe-result').hidden=true;$('symphony-probe-result').textContent='';$('symphony-probe-status').textContent='Reading GitHub evidence…';
+    try{
+      const result=await api('/api/symphony/ci-probe',{repository:repo,number:Number(raw)},45000);
+      if(epoch!==probeEpoch||repo!==selected()||!isProbeActive())return;
+      $('symphony-probe-status').textContent=result.state==='observed'?'Evidence observed — policy qualification still required.':'Diagnostic blocked — '+result.reason;
+      $('symphony-probe-result').textContent=JSON.stringify(result,null,2);$('symphony-probe-result').hidden=false;
+    }catch{if(epoch===probeEpoch&&repo===selected()&&isProbeActive())$('symphony-probe-status').textContent='Diagnostic unavailable. Check your sign-in and retry manually.';}
+    finally{probeBusy=false;$('symphony-probe-run').disabled=false;}
+  };
   $('symphony-duration').onchange=refreshSessionPreview;
   $('symphony-agents').onchange=refreshSessionPreview;
   $('symphony-merge-policy').onchange=refreshSessionPreview;
