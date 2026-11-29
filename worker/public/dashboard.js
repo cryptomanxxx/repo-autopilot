@@ -59,10 +59,10 @@ function openPending() {
 export async function loadDashboard({fresh=false,research=false}={}) {
   if(loading||!api||($('dashboard-view').hidden&&(!research||$('research-view').hidden))) return;
   const epoch=researchEpoch;
-  researchLoading=true;researchError=false;
+  loading=true;researchLoading=true;researchError=false;
   $('research-refresh').disabled=true;
   if(!$('research-view').hidden) showResearch();
-  loading=true;$('refresh').disabled=true;
+  $('refresh').disabled=true;
   const load=++loads;
   // Every request of one load uses the repository selected when it started.
   const target=repository(),query=`repo=${encodeURIComponent(target)}`;
@@ -250,7 +250,7 @@ export function showPull(number) {
   if(data&&!loading) openPending();
 }
 
-// The research tab consumes the same bounded sample; it never starts a timer or fetches on entry.
+// Research views share the bounded dashboard sample. Activity requests it on entry if absent.
 export function showResearch({ageOnly=false}={}) {
   let capacityModel=null;
   try {capacityModel=researchModel(researchSnapshot,repository(),Number($('research-period').value),Date.now());} catch {}
@@ -279,12 +279,13 @@ function invalidateResearch() {
 export function clearResearch() {
   clearCapacityScenario();
   researchEpoch++;researchSnapshot=null;researchError=false;
+  $('activity-refresh').disabled=false;
   planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('activity-results').replaceChildren();$('activity-status').textContent='';
   $('research-results').replaceChildren();$('research-status').textContent='';
   resetResearchPlanView($('research-plan-results'));$('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
-  }
+}
 
 function planVisible(){return !$('research-view').hidden&&!$('research-panel-plan').hidden;}
 function drawPlan(){
@@ -326,7 +327,7 @@ async function checkActivityVersion(){
  try{
   const {version:current}=await api('/api/dashboard/version?repo='+encodeURIComponent(target));
   if(epoch!==researchEpoch||target!==repository()||!activityVisible()||document.hidden)return;
-  if(!researchSnapshot||researchSnapshot.invalidated||current>0&&current!==version||Date.now()-lastLoad>=REFRESH_MS)await loadDashboard({research:true});
+  if((!researchSnapshot||researchSnapshot.invalidated)&&Date.now()-lastLoad>=VERSION_MS||current>0&&current!==version||Date.now()-lastLoad>=REFRESH_MS)await loadDashboard({research:true});
  }catch{if(epoch===researchEpoch&&target===repository()&&activityVisible()&&Date.now()-lastLoad>=REFRESH_MS)await loadDashboard({research:true});}
  finally{activityChecking=false;}
 }
