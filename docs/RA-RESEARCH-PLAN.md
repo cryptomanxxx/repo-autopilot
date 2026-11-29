@@ -19,3 +19,7 @@ Adds Network alongside default Graph and List. Deterministic non-overlapping rep
 ## RA-GRAPH-03 — research search and filtering
 
 Local case-insensitive substring search across milestone IDs, labels, track names and PR numbers, combined with exact track and evidence-state filters in Graph, Network and List. Empty groups are hidden and no-match state is explicit. Summary counts remain repository-wide; a separate visible count reports filtered milestones. Filters persist across view changes and same-repository evidence refresh, reset on repository scope clear/change, and hidden selections are cleared. Network layout is rebuilt on filter changes, resetting its viewport. No additional GitHub calls, dependencies or agent actions. Two synthetic regression tests added; local tests not run. Next: Board and explicit research dependency schema.
+
+## RA-GRAPH-04 — Research Board
+
+Adds a responsive read-only Board alongside Graph (default), Network and List. Four evidence columns (unmapped, open PR, unavailable evidence, verified merged implementation) contain each filtered milestone exactly once, with track and PR labels, visible counts, explicit empty columns and shared evidence inspector. Unknown states are grouped under unavailable evidence, never verified merged. Existing local filters and snapshot refresh drive all views. No drag-and-drop state mutation, workflow dispatch, extra API requests or scientific acceptance inference. Two synthetic regression tests added; local tests not run. Next: explicit research dependency schema and validation.
