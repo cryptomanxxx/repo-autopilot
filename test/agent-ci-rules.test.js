@@ -14,7 +14,7 @@ async function run(mutate=()=>{},extra={}){
  let calls=0;const counts=new Map();
  const result=await readAgentCIRules({assignment,token:'synthetic-token',clock:()=>now,fetchImpl:async(url,options)=>{
   calls++;const u=new URL(url),path=u.pathname,n=(counts.get(path)||0)+1;counts.set(path,n);
-  assert.equal(u.origin,'https://api.github.com');assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(new Headers(options.headers).get('authorization'),'Bearer synthetic-token');
+  assert.equal(u.origin,'https://api.github.com');assert.equal(options.method,'GET');assert.equal(options.redirect,'manual');assert.equal(new Headers(options.headers).get('authorization'),'Bearer synthetic-token');
   const data=fixture(),response=mutate(data,path,n)||{};
   return new Response(JSON.stringify(data[path]),{status:response.status||200,headers:response.headers});
  },...extra});
@@ -49,4 +49,9 @@ test('scope, base movement, expired reads and missing token fail closed',async()
 test('explicit empty status policy does not grant authorization',async()=>{
  const {result:r}=await run(d=>{d[protection].required_status_checks=null;d[rules]=[];});
  assert.equal(r.state,'observed-rules');assert.deepEqual(r.policy.required,[]);assert.equal(r.policy.effectiveRulesVerified,false);assert.equal(r.mergeAuthorized,false);
+});
+
+test('redirect responses are not followed or treated as policy evidence',async()=>{
+ const {result:r}=await run((d,p)=>p===protection?{status:302,headers:{location:'https://example.invalid/credential-trap'}}:null);
+ assert.equal(r.state,'unavailable');assert.equal(r.mergeAuthorized,false);
 });
