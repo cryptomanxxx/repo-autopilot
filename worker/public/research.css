@@ -135,3 +135,8 @@
 #research-panel-plan .rp-node-no-pr{color:#cbd5e1}
 #research-panel-plan .rp-node-pr:focus-visible{outline:2px solid #fff;outline-offset:-3px}
 #research-panel-plan .rp-network-position.rp-node-card .rp-node{min-height:0;overflow:auto}
+
+#research-panel-plan .rp-node-card[data-state=partial]{background:#172b48;border-color:#81aaff}
+#research-panel-plan .rp-node[data-state=partial] .rp-symbol{color:#93c5fd}
+#research-panel-plan .rp-node-card .rp-progress-pr{color:#bfdbfe;flex-shrink:0}
+.rp-board-column[data-state=partial]{border-top-color:#81aaff}
