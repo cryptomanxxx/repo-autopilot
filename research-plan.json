@@ -244,6 +244,14 @@
           "progressPrs": [
             158
           ]
+        },
+        {
+          "id": "RA-GRAPH-09",
+          "label": "Activity Stream — compact recent repository events and future authenticated agent activity",
+          "pr": null,
+          "dependsOn": [
+            "RA-GRAPH-01"
+          ]
         }
       ]
     }

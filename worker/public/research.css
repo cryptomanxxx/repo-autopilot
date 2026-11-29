@@ -153,3 +153,10 @@
 @keyframes rp-change-pulse{0%,100%{box-shadow:inset 0 0 0 2px var(--rp-change)}50%{box-shadow:inset 0 0 22px 3px var(--rp-change)}}
 @media(prefers-reduced-motion:reduce){#research-panel-plan [data-change]{animation:none}}
 #research-panel-plan .rp-node-card[data-state=partial] .rp-progress-pr{color:#e0eaff}
+
+#research-panel-activity .toolbar h3{margin:0}
+.activity-list{list-style:none;padding:0;margin:12px 0;display:grid;gap:4px}
+.activity-row{display:grid;grid-template-columns: max-content max-content minmax(0,1fr);align-items:center;gap:10px;padding:5px 9px;border-left:3px solid var(--activity-tone,#93c5fd);background:#141f31;color:var(--activity-tone,#93c5fd);border-radius:4px;font-size:13px;line-height:1.35;min-width:0}
+.activity-row[data-tone=green]{--activity-tone:#86efac}.activity-row[data-tone=red]{--activity-tone:#fca5a5}.activity-row[data-tone=amber]{--activity-tone:#fde68a}.activity-row[data-tone=purple]{--activity-tone:#d8b4fe}.activity-row[data-tone=blue]{--activity-tone:#93c5fd}
+.activity-row time{font-variant-numeric:tabular-nums;color:#c5cfdf;white-space:nowrap}.activity-ref{font-weight:600;white-space:nowrap}.activity-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media(max-width:480px){.activity-row{font-size:11px;gap:5px;padding:5px}}
