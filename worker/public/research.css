@@ -140,3 +140,6 @@
 #research-panel-plan .rp-node[data-state=partial] .rp-symbol{color:#93c5fd}
 #research-panel-plan .rp-node-card .rp-progress-pr{color:#bfdbfe;flex-shrink:0}
 .rp-board-column[data-state=partial]{border-top-color:#81aaff}
+
+#research-panel-plan .rp-node-card[data-live=true],#research-panel-plan .rp-board-card[data-live=true]{border:2px solid #a78bfa}
+#research-panel-plan .rp-node-card .rp-live-pr{background:#30234d;color:#e9ddff;flex-shrink:0}
