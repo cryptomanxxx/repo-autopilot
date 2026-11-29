@@ -130,7 +130,8 @@
             163,
             165,
             167,
-            168
+            168,
+            169
           ]
         },
         {
@@ -140,6 +141,11 @@
           "progressPrs": [
             160
           ]
+        },
+        {
+          "id": "RA-SYMPHONY-14",
+          "label": "Authenticated CI evidence integration, qualification and controller binding",
+          "pr": null
         }
       ]
     },
