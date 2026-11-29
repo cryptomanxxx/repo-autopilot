@@ -3,6 +3,8 @@ import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,l
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
 
+import {renderResearchPlan} from './research-plan.js?v=141';
+
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;
 const $=id=>document.getElementById(id);
 const REFRESH_MS=180000,VERSION_MS=15000;
@@ -216,6 +218,7 @@ export function startDashboard(request,{isVisible,selected}) {
   for(const id of ['pr-filter','workflow-filter']) $(id).addEventListener('change',filters);
   $('refresh').onclick=()=>loadDashboard({fresh:true});
   $('research-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
+  $('research-plan-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
   $('research-period').onchange=()=>showResearch();
   $('copy-mcp').onclick=async()=>{try {await navigator.clipboard.writeText($('mcp-url').textContent);status('Connector address copied.');} catch {status('Select the address and copy it.');}};
   // A load already running finishes first; the larger list is loaded right after it.
@@ -255,6 +258,8 @@ export function showResearch({ageOnly=false}={}) {
       $('research-status').textContent='Earlier snapshot — refresh recommended. '+$('research-status').textContent;
     return;
   }
+  renderResearchPlan({repository:repository(),snapshot:researchSnapshot,container:$('research-plan-results'),status:$('research-plan-status')});
+  $('research-plan-refresh').disabled=loading;
   renderResearch({snapshot:researchSnapshot,repository:repository(),days:Number($('research-period').value),now:Date.now(),container:$('research-results'),status:$('research-status'),loading:researchLoading});
   if(researchError&&!researchSnapshot&&!researchLoading) $('research-status').textContent='Dashboard sample could not be loaded. Try again.';
   $('research-refresh').disabled=loading;
@@ -268,5 +273,6 @@ export function clearResearch() {
   researchEpoch++;researchSnapshot=null;researchError=false;
   updateCapacityObservation(null);
   $('research-results').replaceChildren();$('research-status').textContent='';
+  $('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
   if(!$('research-view').hidden) showResearch();
 }
