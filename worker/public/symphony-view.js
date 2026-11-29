@@ -24,7 +24,9 @@ export function renderSymphony(container,model,repository,now=Date.now()){
   container.append(grid,el('p','Retries include normal continuations. Session runtime is cumulative, not wall-clock elapsed time. Zero running sessions does not confirm a stop.','muted small'));
 }
 export function symphonySessionPreview(duration,agents){
-  if(!['15','30','60','120','240','480'].includes(duration)||!['1','2','3','4','5','6','7','8','9','10'].includes(agents))return 'Invalid configuration. No live execution.';
+  if(!['15','30','60','120','240','480'].includes(duration))return 'Invalid configuration. No live execution.';
+  if(agents==='auto')return 'Adaptive preview: start with 1 agent, proposed ceiling 3, at most '+Number(duration)*3+' agent-minutes. Actual eligible count unknown; no live execution.';
+  if(!['1','2','3','4','5','6','7','8','9','10'].includes(agents))return 'Invalid configuration. No live execution.';
   return 'Proposed maximum: '+Number(duration)*Number(agents)+' agent-minutes. No live execution.';
 }
 function refreshSessionPreview(){
