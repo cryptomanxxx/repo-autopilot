@@ -64,3 +64,7 @@ Recognize the exact GraphQL Codex login without the REST [bot] suffix, retaining
 ### PR #165 second P2 correction
 
 Preserve root creation and update timestamps in every thread projection (including non-Codex threads), compare both reads and reject root timestamps after observation start. Two regression tests exercise edits with unchanged PR timestamps and future updates for both Codex and human roots. Local tests not run; renewed CI/Codex verification pending.
+
+## RA-SYMPHONY-12F — visible review history reconciliation reference
+
+Read seven REST resources before and after the existing double-read inline GraphQL adapter (16 read requests on the normal path). Reject wrong scope, incomplete pages, unsafe numeric IDs, inconsistent snapshots, future timestamps and expired observation windows. Match REST inline IDs, parent relationships, timestamps, reply actors and Codex root commits against GraphQL. Preserve potential non-inline findings conservatively as separate blocking evidence, including unrecognized substantive bot text; distinguish exact-head correlated positive review from generic clearance. No raw bodies returned. Visible history completeness is bounded to retrieved API data, not proof of deleted or overwritten historical events. Overall lifecycle complete remains false: non-inline remediation, durable controller receipts, exact review attribution and live qualification remain unresolved. No write actions, production integration or merge authority. Six synthetic tests added; local tests not run.
