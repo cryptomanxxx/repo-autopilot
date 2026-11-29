@@ -289,3 +289,21 @@ test('live PR graph links have a separate status and disappear when no longer op
   assert.ok(!descendants(container).some(n=>n.dataset.live==='true'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('live PR discovery accepts canonical casing differences but rejects unrelated head repositories',async()=>{
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const plan=await readResearchPlan(client(merged),repository.toUpperCase());
+ const p={number:155,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:'Owner/Repo'}},body:'Research-Milestone: two'};
+ const r=attachOpenResearchPulls(plan,[p,{...p,number:156,head:{repo:{full_name:'Owner/Other'}}},{...p,number:157,base:{...p.base,repo:{full_name:'Other/Repo'}}}]);
+ assert.deepEqual(r.groups[0].items[1].livePulls,[{pr:155,state:'open'}]);
+ assert.equal(r.unmatchedOpenPulls,1);
+});
+test('live discovery filters by encoded default branch before the bounded list read',async()=>{
+ const {readResearchPlanWithOpenPulls}=await import('../worker/src/research-plan.js');
+ const c=client(merged),api=c.api,requests=[];
+ c.head=async()=>({branch:'release/main+stable',sha});
+ c.api=async path=>{if(path.startsWith('pulls?')){requests.push(path);return [];}return api(path);};
+ const r=await readResearchPlanWithOpenPulls(c,repository);
+ assert.equal(r.livePullsState,'loaded');
+ assert.deepEqual(requests,['pulls?state=open&base=release%2Fmain%2Bstable&per_page=30&sort=updated&direction=desc']);
+});
