@@ -41,3 +41,33 @@ test('refreshed evidence updates graph status; identical snapshot preserves DOM'
   assert.equal(descendants(container).filter(n=>n.className==='rp-node')[0].dataset.state,'unverified');
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('network uses bounded zoom and lays out every milestone without overlapping nodes',async()=>{
+ const {networkLayout,clampNetworkZoom}=await import('../worker/public/research-network.js');
+ const groups=Array.from({length:6},(_,g)=>({title:'Track '+g,items:Array.from({length:20},(_,i)=>({id:g+'-'+i}))}));
+ const layout=networkLayout(groups);
+ assert.equal(layout.nodes.length,127);assert.equal(layout.edges.length,126);
+ for(const n of layout.nodes){assert.ok(n.x>=0&&n.y>=0&&n.x+n.width<=layout.width&&n.y+n.height<=layout.height);}
+ for(let i=0;i<layout.nodes.length;i++)for(let j=i+1;j<layout.nodes.length;j++){
+  const a=layout.nodes[i],b=layout.nodes[j];
+  assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);
+ }
+ assert.equal(clampNetworkZoom(0),.5);assert.equal(clampNetworkZoom(5),1.75);assert.equal(clampNetworkZoom(NaN),1);
+});
+test('network navigation exposes all evidence nodes and zoom controls',async()=>{
+ const original=globalThis.document;
+ function node(tag){const n=fakeNode(tag);n.style={};n.scrollLeft=0;n.scrollTop=0;n.classList={add(c){n.className=(n.className||'')+' '+c;}};return n;}
+ globalThis.document={createElement:node,createElementNS:(_ns,tag)=>node(tag)};
+ try{
+  const snapshot=await readResearchPlan(client(merged),repository),container=node('div'),status=node('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  descendants(container).find(n=>n.tag==='button'&&n.textContent==='Network').onclick();
+  const nodes=descendants(container).filter(n=>n.className?.includes('rp-network-position')&&n.tag==='button');
+  assert.equal(nodes.length,2);nodes[0].onclick();
+  assert.ok(descendants(container).some(n=>n.href==='https://github.com/owner/repo/pull/100'));
+  descendants(container).find(n=>n.attrs['aria-label']==='Zoom in').onclick();
+  assert.ok(descendants(container).some(n=>n.textContent==='125%'));
+  descendants(container).find(n=>n.textContent==='Reset view').onclick();
+  assert.ok(descendants(container).some(n=>n.textContent==='100%'));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
