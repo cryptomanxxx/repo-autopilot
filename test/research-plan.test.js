@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {researchPlanModel,renderResearchPlan,filterResearchGroups,researchBoardColumns} from '../worker/public/research-plan.js';
-import {validateResearchManifest,readResearchPlan,assessResearchDependencies} from '../worker/src/research-plan.js';
+import {validateResearchManifest,readResearchPlan,assessResearchDependencies,HOME_PLAN_READ_LIMIT,DEFAULT_PLAN_READ_LIMIT,MAX_MANIFEST_PR_REFERENCES} from '../worker/src/research-plan.js';
 const repository='owner/repo',sha='a'.repeat(40);
 const manifest={version:1,groups:[{title:'Track',source:'docs/plan.md',items:[{id:'one',label:'Reference implementation',pr:100},{id:'two',label:'Future work',pr:null}]}]};
 function client(pull,body=manifest){const bytes=new TextEncoder().encode(JSON.stringify(body));return {head:async()=>({branch:'main',sha}),api:async path=>path.startsWith('contents/')?{type:'file',encoding:'base64',size:bytes.length,content:btoa(String.fromCharCode(...bytes))}:pull};}
@@ -243,7 +244,7 @@ test('unverified progress is not partial evidence and completion mapping remains
 });
 test('progress references are bounded and cannot duplicate completion or each other',()=>{
  for(const progressPrs of [[100],[101,101],null,['101'],Array.from({length:9},(_,i)=>101+i)])assert.throws(()=>validateResearchManifest(dependencyManifest({progressPrs},{})));
- const body={version:1,groups:[{title:'A',source:'a.md',items:Array.from({length:4},(_,i)=>({id:String(i),label:'Work',pr:null,progressPrs:Array.from({length:7},(_,j)=>i*7+j+1)}))}]};
+ const body={version:1,groups:[{title:'A',source:'a.md',items:Array.from({length:Math.floor(MAX_MANIFEST_PR_REFERENCES/7)+1},(_,i)=>({id:String(i),label:'Work',pr:null,progressPrs:Array.from({length:7},(_,j)=>i*7+j+1)}))}]};
  assert.throws(()=>validateResearchManifest(body),/Too many PR references/);
 });
 test('partial cards show all mapped progress links without a completion check',async()=>{
@@ -358,4 +359,37 @@ test('replaying latest highlights preserves existing network viewport, zoom, pan
   assert.equal(selected.attrs['aria-pressed'],'true');
   assert.equal(descendants(card).filter(n=>n.textContent==='NEW PR').length,1);
  }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('actual repository manifest is valid and fits the home evidence read budget',async()=>{
+ const body=JSON.parse(readFileSync(new URL('../research-plan.json',import.meta.url),'utf8'));
+ const groups=validateResearchManifest(body),numbers=new Set(groups.flatMap(g=>g.items.flatMap(i=>[i.pr,...i.progressPrs])).filter(n=>n!==null));
+ assert.ok(numbers.size<=HOME_PLAN_READ_LIMIT,'Plan exceeds home evidence read budget: implement paginated evidence before adding references');
+ const c=client(merged,body),original=c.api,reads=[];
+ c.api=async path=>{if(path.startsWith('pulls/')){const n=Number(path.slice(6));reads.push(n);return {...merged,number:n};}return original(path);};
+ const result=await readResearchPlan(c,repository,{readLimit:HOME_PLAN_READ_LIMIT});
+ assert.equal(result.state,'loaded');assert.deepEqual(new Set(reads),numbers);assert.equal(reads.length,numbers.size);
+ assert.deepEqual(result.evidenceCoverage,{total:numbers.size,attempted:numbers.size,limited:false});
+});
+test('larger valid manifests keep all references while bounded reads leave unsampled evidence unverified',async()=>{
+ const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:30},(_,i)=>({id:String(i),label:'Work',pr:i+1,progressPrs:[101+i]}))}]};
+ const c=client(merged,body),original=c.api,reads=[];
+ c.api=async path=>{if(path.startsWith('pulls/')){const n=Number(path.slice(6));reads.push(n);return {...merged,number:n};}return original(path);};
+ const result=await readResearchPlan(c,repository);
+ assert.equal(result.state,'loaded');assert.equal(reads.length,DEFAULT_PLAN_READ_LIMIT);assert.deepEqual(result.evidenceCoverage,{total:60,attempted:24,limited:true});
+ assert.equal(result.groups[0].items.length,30);
+ assert.equal(result.groups[0].items[24].state,'unverified');
+ assert.deepEqual(result.groups[0].items[0].progressEvidence,[{pr:101,state:'unverified'}]);
+ assert.deepEqual(reads,Array.from({length:24},(_,i)=>i+1));
+});
+test('evidence budget is bounded independently of manifest validity',async()=>{
+ for(const readLimit of [0,37,Infinity,1.5])await assert.rejects(readResearchPlan(client(merged),repository,{readLimit}),/Invalid evidence read budget/);
+});
+test('research view explicitly labels partial evidence coverage',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const snapshot=await readResearchPlan(client(merged),repository);snapshot.evidenceCoverage={total:30,attempted:24,limited:true};
+  const container=fakeNode('div'),status=fakeNode('p');renderResearchPlan({repository,snapshot,container,status});
+  assert.match(status.textContent,/24 of 30 PR references checked; remaining references are unverified/);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
