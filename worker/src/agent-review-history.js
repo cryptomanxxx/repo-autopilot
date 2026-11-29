@@ -14,6 +14,16 @@ const safeId=v=>Number.isSafeInteger(v)&&v>0;
 const date=v=>typeof v==='string'?Date.parse(v):NaN;
 const validDate=(v,start)=>time(date(v))&&date(v)<=start;
 const marker=/codex-code-review-finding|(?:badge\/|\[)P[0-3](?:-|\])/i;
+// Only a narrowly recognized machine-only summary is exempt. Unknown layouts
+// or extra prose (including within a row) remain potential findings.
+function validatedSummary(body,start){
+ const lines=body.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ if(lines.shift()!=='<!-- codex-pull-request-review-summary -->'||!lines.length)return false;
+ return lines.every(line=>{
+  const m=/^\| Code Review \| `[a-f0-9]{7,40}` \| (?:Completed|Running|Queued|In progress) \| <time datetime="([^"]+)">time<\/time> \|$/.exec(line);
+  return !!m&&validDate(m[1],start);
+ });
+}
 export async function readAgentReviewHistory({assignment,token,fetchImpl=fetch,clock=Date.now}={}){
  try{
   if(!assignment||repositoryName(assignment.repository)!==assignment.repository||!Number.isSafeInteger(assignment.pr)||assignment.pr<1||!sha(assignment.headSha)||typeof assignment.base!=='string'||!assignment.base||typeof token!=='string'||!token.trim())return bad('invalid-scope');
@@ -73,11 +83,11 @@ export async function readAgentReviewHistory({assignment,token,fetchImpl=fetch,c
   }
   for(const c of last.comments.filter(bot)){
    const body=c.body;
-   if(marker.test(body)||!body.includes('<!-- codex-pull-request-review-summary -->'))nonInline.push({kind:'issue-comment',id:String(c.id),commit:null});
+   if(marker.test(body)||!validatedSummary(body,start))nonInline.push({kind:'issue-comment',id:String(c.id),commit:null});
   }
   const codex=codexStatus(a.headSha,{...last,headAt:last.commits.find(c=>c.sha===a.headSha).commit.committer.date});
   const clearedAt=date(codex.clearedAt);
-  const positive=codex.state==='clear'&&codex.commit===a.headSha&&codex.label==='Codex: 👍 no findings reported'&&time(clearedAt)&&clearedAt<=start;
+  const positive=nonInline.length===0&&codex.state==='clear'&&codex.commit===a.headSha&&codex.label==='Codex: 👍 no findings reported'&&time(clearedAt)&&clearedAt<=start;
   // No claim of historical completeness: deleted/edited-away history and
   // controller-issued remediation receipts are not established by this read.
   return {state:'observed-history',reason:null,observation:{...o,observedAt:start,complete:false,visibleHistoryComplete:true,nonInlineFindings:nonInline,positiveReview:positive?'thumbs-up':null,reviewHeadSha:positive?a.headSha:null,clearedAt:positive?clearedAt:null},mergeAuthorized:false,resolveAuthorized:false,liveVerified:false};
