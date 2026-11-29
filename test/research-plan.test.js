@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {researchPlanModel,renderResearchPlan,filterResearchGroups} from '../worker/public/research-plan.js';
+import {researchPlanModel,renderResearchPlan,filterResearchGroups,researchBoardColumns} from '../worker/public/research-plan.js';
 import {validateResearchManifest,readResearchPlan} from '../worker/src/research-plan.js';
 const repository='owner/repo',sha='a'.repeat(40);
 const manifest={version:1,groups:[{title:'Track',source:'docs/plan.md',items:[{id:'one',label:'Reference implementation',pr:100},{id:'two',label:'Future work',pr:null}]}]};
@@ -104,5 +104,37 @@ test('filters update graph and list, clear hidden selection, and reset across re
   renderResearchPlan({repository:'other/repo',snapshot:{...snapshot,repository:'other/repo'},container,status});
   assert.equal(descendants(container).find(n=>n.type==='search').value,'');
   assert.equal(descendants(container).filter(n=>n.className==='rp-node').length,2);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('board assigns each visible milestone exactly once by evidence status',()=>{
+ const groups=[{title:'Track A',items:['merged','open','unverified','unmapped','unexpected'].map((state,i)=>({id:String(i),state,pr:null}))}];
+ const before=JSON.stringify(groups);
+ const columns=researchBoardColumns(groups);
+ assert.deepEqual(columns.map(c=>c.state),['unmapped','open','unverified','merged']);
+ assert.deepEqual(columns.map(c=>c.items.map(e=>e.item.id)),[['3'],['1'],['2','4'],['0']]);
+ assert.equal(JSON.stringify(groups),before);
+ assert.equal(researchBoardColumns(filterResearchGroups(groups,{state:'merged'})).flatMap(c=>c.items).length,1);
+});
+test('board shares filters and evidence inspector, with empty columns and refresh updates',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const snapshot=await readResearchPlan(client(merged),repository),container=fakeNode('div'),status=fakeNode('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  descendants(container).find(n=>n.tag==='button'&&n.textContent==='Board').onclick();
+  const columns=()=>descendants(container).filter(n=>n.className==='rp-board-column');
+  const cards=()=>descendants(container).filter(n=>n.className==='rp-node rp-board-card');
+  assert.equal(columns().length,4);assert.equal(cards().length,2);
+  assert.equal(columns().filter(n=>descendants(n).some(e=>e.textContent==='No matching milestones')).length,2);
+  cards().find(n=>n.dataset.state==='merged').onclick();
+  assert.ok(descendants(container).some(n=>n.href==='https://github.com/owner/repo/pull/100'));
+  const search=descendants(container).find(n=>n.type==='search');search.value='Future';search.oninput();
+  assert.equal(cards().length,1);assert.equal(cards()[0].dataset.state,'unmapped');
+  assert.ok(!descendants(container).some(n=>n.href==='https://github.com/owner/repo/pull/100'));
+  descendants(container).find(n=>n.tag==='button'&&n.textContent==='Clear filters').onclick();
+  const updated=await readResearchPlan(client({...merged,merged:false}),repository);
+  renderResearchPlan({repository,snapshot:updated,container,status});
+  assert.equal(cards().length,2);assert.ok(cards().some(n=>n.dataset.state==='unverified'));
+  assert.ok(!cards().some(n=>n.dataset.state==='merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
