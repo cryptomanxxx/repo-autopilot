@@ -48,6 +48,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  const items=model.flatMap(g=>g.items);
  const merged=items.filter(i=>i.state==='merged').length;
  status.textContent=merged+' of '+items.length+' milestones have verified merge evidence. Unmapped is not proof of incompletion. Revision: '+snapshot.sha.slice(0,12);
+ if(snapshot.evidenceCoverage?.limited===true)status.textContent+=' · Evidence read limit: '+snapshot.evidenceCoverage.attempted+' of '+snapshot.evidenceCoverage.total+' PR references checked; remaining references are unverified.';
  const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
  const base='https://github.com/'+repository;
  const link=(text,href)=>{const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
