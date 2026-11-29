@@ -5,6 +5,8 @@ import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './ca
 
 import {renderResearchPlan,resetResearchPlanView} from './research-plan.js?v=graph-158';
 
+import {renderActivity} from './activity-stream.js?v=1';
+let activityChecking=false;
 let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0;
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;
 const $=id=>document.getElementById(id);
@@ -215,11 +217,12 @@ export function setRepository() {
 export function startDashboard(request,{isVisible,selected}) {
   api=request;repository=selected;
   initCapacity();
-  setInterval(()=>{if(isVisible()) checkVersion();if(planVisible()&&!document.hidden)checkPlanVersion();},VERSION_MS);
+  setInterval(()=>{if(isVisible()) checkVersion();if(planVisible()&&!document.hidden)checkPlanVersion();if(activityVisible()&&!document.hidden)checkActivityVersion();},VERSION_MS);
   for(const id of ['pr-filter','workflow-filter']) $(id).addEventListener('change',filters);
   $('refresh').onclick=()=>loadDashboard({fresh:true});
   $('research-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
   $('research-plan-refresh').onclick=()=>loadResearchPlan();
+  $('activity-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
   $('research-period').onchange=()=>showResearch();
   $('copy-mcp').onclick=async()=>{try {await navigator.clipboard.writeText($('mcp-url').textContent);status('Connector address copied.');} catch {status('Select the address and copy it.');}};
   // A load already running finishes first; the larger list is loaded right after it.
@@ -252,6 +255,10 @@ export function showResearch({ageOnly=false}={}) {
   let capacityModel=null;
   try {capacityModel=researchModel(researchSnapshot,repository(),Number($('research-period').value),Date.now());} catch {}
   updateCapacityObservation(capacityModel);
+  if(activityVisible()){
+    drawActivity();
+    if(!ageOnly&&!loading&&!researchSnapshot&&!researchError&&repository())loadDashboard({research:true});
+  }
   if(ageOnly&&researchSnapshot) {
     // Update staleness without replacing an expanded table or moving keyboard focus.
     const age=Date.now()-Date.parse(researchSnapshot.overview.fetchedAt);
@@ -274,10 +281,10 @@ export function clearResearch() {
   researchEpoch++;researchSnapshot=null;researchError=false;
   planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
+  $('activity-results').replaceChildren();$('activity-status').textContent='';
   $('research-results').replaceChildren();$('research-status').textContent='';
   resetResearchPlanView($('research-plan-results'));$('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
-  if(!$('research-view').hidden) showResearch();
-}
+  }
 
 function planVisible(){return !$('research-view').hidden&&!$('research-panel-plan').hidden;}
 function drawPlan(){
@@ -306,4 +313,20 @@ async function checkPlanVersion(){
   const v=await api('/api/dashboard/version?repo='+encodeURIComponent(target));
   if(epoch===planEpoch&&target===repository()&&planVisible()&&(v.version!==planVersion||Date.now()-planLastLoad>=REFRESH_MS))await loadResearchPlan();
  }catch{}finally{planVersionChecking=false;}
+}
+
+function activityVisible(){return !$('research-view').hidden&&!$('research-panel-activity').hidden;}
+function drawActivity(){
+ renderActivity({snapshot:researchSnapshot,repository:repository(),container:$('activity-results'),status:$('activity-status'),loading:researchLoading,error:researchError});
+ $('activity-refresh').disabled=loading||researchLoading;
+}
+async function checkActivityVersion(){
+ if(!api||loading||activityChecking||!repository())return;
+ const target=repository(),epoch=researchEpoch;activityChecking=true;
+ try{
+  const {version:current}=await api('/api/dashboard/version?repo='+encodeURIComponent(target));
+  if(epoch!==researchEpoch||target!==repository()||!activityVisible()||document.hidden)return;
+  if(!researchSnapshot||researchSnapshot.invalidated||current>0&&current!==version||Date.now()-lastLoad>=REFRESH_MS)await loadDashboard({research:true});
+ }catch{if(epoch===researchEpoch&&target===repository()&&activityVisible()&&Date.now()-lastLoad>=REFRESH_MS)await loadDashboard({research:true});}
+ finally{activityChecking=false;}
 }
