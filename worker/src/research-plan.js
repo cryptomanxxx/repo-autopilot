@@ -13,10 +13,46 @@ export function validateResearchManifest(m){
    if(i.pr!==null&&(!Number.isSafeInteger(i.pr)||i.pr<1))throw new Error('Invalid PR reference');
    if(i.pr!==null)prs.add(i.pr);
    if(prs.size>24)throw new Error('Too many PR references');
-   return {id:i.id,label:i.label,pr:i.pr};
+   const dependsOn=Object.hasOwn(i,'dependsOn')?i.dependsOn:null;
+   if(Object.hasOwn(i,'dependsOn')&&(!Array.isArray(dependsOn)||dependsOn.length>16||dependsOn.some(id=>!clean(id,100))||new Set(dependsOn).size!==dependsOn.length))throw new Error('Invalid milestone dependencies');
+   return {id:i.id,label:i.label,pr:i.pr,dependsOn};
   })};
  });
+ const byId=new Map(groups.flatMap(g=>g.items.map(i=>[i.id,i])));
+ const active=new Set(),done=new Set();
+ function visit(id){
+  if(active.has(id))throw new Error('Circular milestone dependency');
+  if(done.has(id))return;
+  active.add(id);
+  for(const dep of byId.get(id).dependsOn||[]){
+   if(dep===id||!byId.has(dep))throw new Error('Unknown or self milestone dependency');
+   visit(dep);
+  }
+  active.delete(id);done.add(id);
+ }
+ for(const id of byId.keys())visit(id);
  return groups;
+}
+// Merge evidence only. A missing declaration is unknown, not an independent task.
+// Transitive prerequisites must also have explicit declarations and verified merges.
+export function assessResearchDependencies(groups){
+ const items=new Map(groups.flatMap(g=>g.items.map(i=>[i.id,i])));
+ const memo=new Map();
+ function assess(id){
+  if(memo.has(id))return memo.get(id);
+  const i=items.get(id);
+  if(i.dependsOn===null){const r={dependencyState:'unknown',waitingFor:[],unknownDependencies:[id]};memo.set(id,r);return r;}
+  const waiting=new Set(),unknown=new Set();
+  for(const dep of i.dependsOn){
+   const prerequisite=items.get(dep),r=assess(dep);
+   if(prerequisite.state!=='merged')waiting.add(dep);
+   for(const x of r.waitingFor)waiting.add(x);
+   for(const x of r.unknownDependencies)unknown.add(x);
+  }
+  const r={dependencyState:waiting.size?'waiting':unknown.size?'unknown':'merge-prerequisites-met',waitingFor:[...waiting],unknownDependencies:[...unknown]};
+  memo.set(id,r);return r;
+ }
+ return groups.map(g=>({...g,items:g.items.map(i=>({...i,...assess(i.id)}))}));
 }
 export async function readResearchPlan(client,repository){
  const {branch,sha}=await client.head();
@@ -40,5 +76,5 @@ export async function readResearchPlan(client,repository){
    evidence.set(n,scoped&&p.merged===true&&p.state==='closed'&&typeof p.merged_at==='string'&&Number.isFinite(Date.parse(p.merged_at))?'merged':scoped&&p.state==='open'?'open':'unverified');
   }catch(e){if(e?.status===401)throw e;evidence.set(n,'unverified');}
  }));
- return {repository,branch,sha,state:'loaded',groups:groups.map(g=>({...g,items:g.items.map(i=>({...i,state:i.pr===null?'unmapped':evidence.get(i.pr)||'unverified'}))}))};
+ return {repository,branch,sha,state:'loaded',groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,state:i.pr===null?'unmapped':evidence.get(i.pr)||'unverified'}))})))};
 }
