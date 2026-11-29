@@ -138,6 +138,47 @@
           "pr": null
         }
       ]
+    },
+    {
+      "title": "RA-GRAPH",
+      "source": "docs/RA-RESEARCH-PLAN.md",
+      "items": [
+        {
+          "id": "RA-GRAPH-01",
+          "label": "Responsive research knowledge map and clickable evidence inspector",
+          "pr": 143
+        },
+        {
+          "id": "RA-GRAPH-02",
+          "label": "Interactive network visualization with bounded zoom and scroll/swipe navigation",
+          "pr": 144
+        },
+        {
+          "id": "RA-GRAPH-03",
+          "label": "Research milestone search and filtering across views",
+          "pr": 145
+        },
+        {
+          "id": "RA-GRAPH-04",
+          "label": "Read-only research evidence board",
+          "pr": 146
+        },
+        {
+          "id": "RA-GRAPH-05",
+          "label": "Research Dependency Engine — explicit dependency schema, validation and read-only dependency visualization",
+          "pr": null
+        },
+        {
+          "id": "RA-GRAPH-06",
+          "label": "Symphony Agent Visualization — authenticated agent-to-milestone activity evidence",
+          "pr": null
+        },
+        {
+          "id": "RA-GRAPH-07",
+          "label": "Autonomous Research Planning — dependency-aware candidate selection subject to authorization and budget gates",
+          "pr": null
+        }
+      ]
     }
   ]
 }
