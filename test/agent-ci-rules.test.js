@@ -27,8 +27,8 @@ test('policy digest is stable but changes when a rule changes',async()=>{
  const a=(await run()).result.policy.policyDigest,b=(await run()).result.policy.policyDigest,c=(await run(d=>{d[rules][0].parameters.required_status_checks[1].integration_id=999;})).result.policy.policyDigest;
  assert.equal(a,b);assert.notEqual(a,c);
 });
-test('access denial, not found and pagination never mean unprotected',async()=>{
- for(const patch of [()=>({status:403}),()=>({status:404}),()=>({headers:{link:'<https://api.github.com/next>; rel="next"'}})])assert.equal((await run((d,p)=>p===protection||p===rules?patch():null)).result.state,'unavailable');
+test('access denial and pagination never mean unprotected',async()=>{
+ for(const patch of [()=>({status:403}),()=>({headers:{link:'<https://api.github.com/next>; rel="next"'}})])assert.equal((await run((d,p)=>p===protection||p===rules?patch():null)).result.state,'unavailable');
 });
 test('policy changes without PR timestamp change invalidate the read',async()=>{
  assert.equal((await run((d,p,n)=>{if(n===2)d[rules][0].parameters.required_status_checks[0].integration_id=999;})).result.reason,'policy-changed-during-read');
@@ -54,4 +54,17 @@ test('explicit empty status policy does not grant authorization',async()=>{
 test('redirect responses are not followed or treated as policy evidence',async()=>{
  const {result:r}=await run((d,p)=>p===protection?{status:302,headers:{location:'https://example.invalid/credential-trap'}}:null);
  assert.equal(r.state,'unavailable');assert.equal(r.mergeAuthorized,false);
+});
+
+test('classic 404 with active status rules permits observation but never qualifies policy',async()=>{
+ const {result:r,calls}=await run((d,p)=>p===protection?{status:404}:null);
+ assert.equal(calls,8);assert.equal(r.state,'observed-rules');assert.equal(r.policy.classicProtectionState,'not-found-unverified');assert.equal(r.policy.branchProtectionComplete,false);assert.equal(r.policy.effectiveRulesVerified,false);assert.equal(r.mergeAuthorized,false);
+ assert.deepEqual(r.policy.required,[{context:'CI',appId:123,kind:'either'},{context:'docs',appId:null,kind:'either'},{context:'security',appId:456,kind:'either'}]);
+});
+test('classic 404 with empty rules or missing rules endpoint remains unavailable',async()=>{
+ assert.equal((await run((d,p)=>{d[rules]=[];return p===protection?{status:404}:null;})).result.state,'unavailable');
+ assert.equal((await run((d,p)=>p===protection||p===rules?{status:404}:null)).result.state,'unavailable');
+});
+test('classic protection availability changes invalidate observation',async()=>{
+ assert.equal((await run((d,p,n)=>p===protection&&n===2?{status:404}:null)).result.reason,'policy-changed-during-read');
 });

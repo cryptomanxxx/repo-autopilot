@@ -59,3 +59,12 @@ test('manual redirect from exact-head check endpoint blocks evidence',async()=>{
  const {result:r}=await run((d,p)=>p===checks?{status:302,headers:{location:'https://example.invalid/credential-trap'}}:null);
  assert.equal(r.state,'unavailable');assert.equal(r.mergeAuthorized,false);
 });
+
+test('ruleset-only observation reaches exact-head CI but keeps classic protection unverified',async()=>{
+ const {result:r,calls}=await run((d,p)=>{
+  d[rules]=[{type:'required_status_checks',ruleset_id:11,ruleset_source:'owner/repo',ruleset_source_type:'Repository',parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:'CI',integration_id:123}]}}];
+  return p===root+'/branches/main/protection'?{status:404}:null;
+ });
+ assert.equal(calls,20);assert.equal(r.state,'observed-ci');assert.equal(r.policy.branchProtectionComplete,false);assert.equal(r.policy.effectiveRulesVerified,false);assert.equal(r.observation.checks[0].appId,123);assert.equal(r.assessment.reason,'required-policy-unverified');assert.equal(r.mergeAuthorized,false);
+ assert.equal(assessRequiredCI({assignment,policy:{...r.policy,effectiveRulesVerified:true},observation:r.observation,now}).state,'unavailable');
+});

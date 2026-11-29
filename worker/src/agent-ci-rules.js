@@ -18,8 +18,11 @@ export async function readAgentCIRules({assignment,token,fetchImpl=fetch,clock=D
   const branch=encodeURIComponent(a.base);
   const get=async path=>{
    const r=await fetchImpl(root+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'repo-autopilot-ci-rules'},redirect:'manual',signal:AbortSignal.timeout(10000)});
-   // Never interpret access denial or 404 as no protection.
-   if(!r.ok||r.headers.get('link'))throw Error('inaccessible-or-paginated');
+   if(r.headers.get('link'))throw Error('inaccessible-or-paginated');
+   // A classic protection 404 is ambiguous. Permit observation only,
+   // never mark classic protection complete or authorize a merge.
+   if(path==='/branches/'+branch+'/protection'&&r.status===404)return {classicUnavailable:true};
+   if(!r.ok)throw Error('inaccessible-or-paginated');
    return r.json();
   };
   const read=async()=>{
@@ -31,7 +34,8 @@ export async function readAgentCIRules({assignment,token,fetchImpl=fetch,clock=D
     if(!label(context)||!(appId===null||pos(appId)))throw Error('context');
     required.push({context,appId,kind:'either'});
    };
-   const legacy=protection.required_status_checks;
+   const classicUnavailable=protection.classicUnavailable===true;
+   const legacy=classicUnavailable?null:protection.required_status_checks;
    // A missing object is not proof of an explicitly absent status-check rule.
    if(legacy!==null){
     if(!legacy||typeof legacy.strict!=='boolean'||!Array.isArray(legacy.contexts)||!Array.isArray(legacy.checks)||legacy.contexts.length>100||legacy.checks.length>100)throw Error('legacy');
@@ -54,10 +58,13 @@ export async function readAgentCIRules({assignment,token,fetchImpl=fetch,clock=D
    }
    const normalized=[...new Map(required.map(r=>[JSON.stringify(r),r])).values()].sort((a,b)=>a.context.localeCompare(b.context)||((a.appId??0)-(b.appId??0)));
    if(normalized.length>100)throw Error('context-limit');
+   // Only continue with meaningful active status-rule observations. A 404
+   // plus an empty ruleset is not evidence that the branch is unprotected.
+   if(classicUnavailable&&!normalized.length)throw Error('classic-and-rules-unavailable');
    // Other rule types (e.g. required workflows or deployments) remain outside
    // the status-check model; they must never be treated as proven satisfied.
    const otherRuleTypes=[...new Set(rules.filter(r=>r.type!=='required_status_checks').map(r=>r.type))].sort();
-   return {baseSha:p.base.sha,updatedAt:p.updated_at,protection:sorted(protection),rules:sorted(rules),required:normalized,otherRuleTypes};
+   return {baseSha:p.base.sha,updatedAt:p.updated_at,classicUnavailable,protection:sorted(protection),rules:sorted(rules),required:normalized,otherRuleTypes};
   };
   const first=await read(),last=await read(),end=clock();
   if(!time(end)||end<start||end-start>MERGE_EVIDENCE_MAX_AGE_MS)return bad('observation-window-expired');
@@ -66,6 +73,6 @@ export async function readAgentCIRules({assignment,token,fetchImpl=fetch,clock=D
   // digest to fit the earlier hypothetical policySha field.
   const bytes=new TextEncoder().encode(JSON.stringify({repository:a.repository,base:a.base,protection:last.protection,rules:last.rules}));
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-  return {state:'observed-rules',reason:null,policy:{repository:a.repository,pr:a.pr,base:a.base,headSha:a.headSha,baseSha:last.baseSha,observedAt:start,policyDigest:digest,required:last.required,otherRuleTypes:last.otherRuleTypes,branchProtectionComplete:true,rulesetsComplete:true,effectiveRulesVerified:false},mergeAuthorized:false,liveVerified:false};
+  return {state:'observed-rules',reason:null,policy:{repository:a.repository,pr:a.pr,base:a.base,headSha:a.headSha,baseSha:last.baseSha,observedAt:start,policyDigest:digest,required:last.required,otherRuleTypes:last.otherRuleTypes,classicProtectionState:last.classicUnavailable?'not-found-unverified':'observed',branchProtectionComplete:!last.classicUnavailable,rulesetsComplete:true,effectiveRulesVerified:false},mergeAuthorized:false,liveVerified:false};
  }catch{return bad('ci-rules-unavailable');}
 }
