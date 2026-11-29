@@ -147,7 +147,8 @@
           "label": "Authenticated CI evidence integration, qualification and controller binding",
           "pr": null,
           "progressPrs": [
-            170
+            170,
+            171
           ]
         }
       ]
