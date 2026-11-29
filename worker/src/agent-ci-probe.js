@@ -8,6 +8,17 @@ export async function probeAgentCI({repository,number,token,fetchImpl=fetch,cloc
  const requests=[],pending=new Set();
  const controller=new AbortController();
  const deadline=AbortSignal.timeout(30000);
+ // Avoid AbortSignal.any: deployed runtime support can differ from Node CI.
+ // Compose signals using the standard controller/event interface.
+ const combined=signals=>{
+  const c=new AbortController();
+  const abort=()=>c.abort();
+  for(const signal of signals){
+   if(signal.aborted)abort();
+   else signal.addEventListener('abort',abort,{once:true});
+  }
+  return {signal:c.signal,dispose:()=>{for(const signal of signals)signal.removeEventListener('abort',abort);}};
+ };
  // Restrict transport to the selected repository, GET, and the known token.
  // Never forward the token, arbitrary URLs, bodies or response headers in diagnostics.
  const transport=(url,options)=>{
@@ -17,13 +28,18 @@ export async function probeAgentCI({repository,number,token,fetchImpl=fetch,cloc
   const resource=suffix===''?'repository':/^\/pulls\/\d+$/.test(suffix)?'pull':/^\/branches\/[^/]+\/protection$/.test(suffix)?'branch-protection':/^\/rules\/branches\/[^/]+\?per_page=100$/.test(suffix)?'effective-rules':/^\/commits\/[a-f0-9]{40}\/check-runs\?filter=all&per_page=100$/.test(suffix)?'check-runs':/^\/commits\/[a-f0-9]{40}\/status\?per_page=100$/.test(suffix)?'commit-status':null;
   if(!resource)throw Error('probe-resource');
   const entry={resource,status:null,paginated:false};requests.push(entry);
-    try{
-   const response=await fetchImpl(url,{...options,redirect:'error',signal:AbortSignal.any([controller.signal,deadline,...(options.signal?[options.signal]:[])])});
+  let joined;
+  try{
+   joined=combined([controller.signal,deadline,...(options.signal?[options.signal]:[])]);
+   const response=await fetchImpl(url,{...options,redirect:'error',signal:joined.signal});
    entry.status=response.status;entry.paginated=Boolean(response.headers.get('link'));
    // Include body consumption in the tracked operation, not just headers.
    const bytes=response.body===null?null:await response.arrayBuffer();
    return new Response(bytes,{status:response.status,headers:response.headers});
-  }finally{entry.settled=true;}
+  }catch(error){
+   entry.error=joined?.signal.aborted?'aborted':error?.name==='TypeError'?'transport-type-error':error?.name==='TimeoutError'?'timeout':'transport-failure';
+   throw error;
+  }finally{joined?.dispose();entry.settled=true;}
   })();
   pending.add(task);
   task.then(()=>pending.delete(task),()=>pending.delete(task));
