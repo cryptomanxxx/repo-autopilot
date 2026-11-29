@@ -1,3 +1,4 @@
+import {probeAgentCI} from './agent-ci-probe.js';
 import {inspectOciConnection} from './oci-connection-status.js';
 import {readCloudStatus} from './cloud-status.js';
 import {githubClient,GitHubError,readLimited} from './github.js';
@@ -258,6 +259,14 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     return json(200,{ok:true},{'Set-Cookie':cookie(sessionCookie,'')});
   }
   const body=await readJson(request);
+  if(url.pathname==='/api/symphony/ci-probe') return run(async()=>{
+    if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
+    if(body.repository!==config.repository||!Number.isSafeInteger(body.number)||body.number<1||body.number>999999999)throw new UserError(400,'Select an open PR in the home repository.');
+    const lock=randomHex();
+    if(!await store.acquireLock('symphony-ci-probe',lock,60000))throw new UserError(429,'A diagnostic is already running.');
+    try{return json(200,await probeAgentCI({repository:config.repository,number:body.number,token:session.token,fetchImpl,clock:now}),{'Cache-Control':'no-store'});}
+    finally{await store.releaseLock('symphony-ci-probe',lock);}
+  });
   if(url.pathname==='/api/chat') return run(()=>chat(body,{env,store,github,config,access,fetchImpl}));
   if(url.pathname==='/api/pull-request') return run(()=>pullRequest(body,{store,github,config,access}));
   if(url.pathname==='/api/merge') return run(()=>mergePullRequest(body,{store,github,access}));
