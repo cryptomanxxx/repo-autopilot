@@ -17,7 +17,7 @@ export async function readAgentCIRules({assignment,token,fetchImpl=fetch,clock=D
   const root='https://api.github.com/repos/'+a.repository;
   const branch=encodeURIComponent(a.base);
   const get=async path=>{
-   const r=await fetchImpl(root+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'repo-autopilot-ci-rules'},redirect:'error',signal:AbortSignal.timeout(10000)});
+   const r=await fetchImpl(root+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'repo-autopilot-ci-rules'},redirect:'manual',signal:AbortSignal.timeout(10000)});
    // Never interpret access denial or 404 as no protection.
    if(!r.ok||r.headers.get('link'))throw Error('inaccessible-or-paginated');
    return r.json();
