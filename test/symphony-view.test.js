@@ -23,3 +23,16 @@ test('late read after clear cannot repopulate status',async()=>{
 
 test('session preview validates discrete options without granting execution',()=>{assert.match(symphonySessionPreview('60','3'),/180 agent-minutes/);assert.match(symphonySessionPreview('480','10'),/4800 agent-minutes/);for(const [d,a] of [['0','1'],['15','11'],['15','1.5'],[15,'1']])assert.match(symphonySessionPreview(d,a),/Invalid/);});
 test('session dropdown changes are local and clear resets conservative defaults',()=>{const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;try{initSymphony({repository:()=> 'owner/repo',isActive:()=>true});nodes.get('symphony-duration').value='30';nodes.get('symphony-agents').value='4';nodes.get('symphony-agents').onchange();assert.match(nodes.get('symphony-session-preview').textContent,/120 agent-minutes/);clearSymphony();assert.equal(nodes.get('symphony-duration').value,'15');assert.equal(nodes.get('symphony-agents').value,'1');assert.match(nodes.get('symphony-session-preview').textContent,/15 agent-minutes/);}finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}});
+
+test('adaptive preview is explicit, bounded and never claims live scaling',()=>{
+ const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');
+ assert.ok(html.includes('<option value="auto">Automatic (Adaptive)</option>'));
+ assert.match(symphonySessionPreview('30','auto'),/start with 1 agent, proposed ceiling 3, at most 90 agent-minutes/);
+ assert.match(symphonySessionPreview('480','auto'),/1440 agent-minutes/);
+ assert.match(symphonySessionPreview('0','auto'),/Invalid/);
+ assert.match(symphonySessionPreview('30','auto'),/no live execution/);
+});
+test('adaptive selection is ephemeral and resets to manual one agent',()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{initSymphony({repository:()=> 'owner/repo',isActive:()=>true});nodes.get('symphony-agents').value='auto';nodes.get('symphony-agents').onchange();assert.match(nodes.get('symphony-session-preview').textContent,/Adaptive preview/);clearSymphony();assert.equal(nodes.get('symphony-agents').value,'1');}finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
