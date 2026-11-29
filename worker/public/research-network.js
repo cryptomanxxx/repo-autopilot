@@ -3,14 +3,16 @@ export function networkLayout(groups){
  const nodes=[],edges=[];let y=24;
  for(const [index,g] of groups.entries()){
   const top=y;
+  const height=138+44*Math.max(0,...g.items.map(i=>(i.progressEvidence?.length||0)+(Number.isSafeInteger(i.pr)?1:0)-1));
+  const pitch=height+22;
   for(const [i,item] of g.items.entries()){
-   const x=430+(i%3)*240, rowY=top+Math.floor(i/3)*160;
-   nodes.push({kind:'milestone',id:item.id,x,y:rowY,width:216,height:138});
+   const x=430+(i%3)*240, rowY=top+Math.floor(i/3)*pitch;
+   nodes.push({kind:'milestone',id:item.id,x,y:rowY,width:216,height});
    edges.push({x1:388,y1:top+32,x2:x,y2:rowY+32});
   }
   nodes.push({kind:'track',index,x:192,y:top,width:196,height:64});
   edges.push({x1:160,y1:56,x2:192,y2:top+32});
-  y+=Math.max(1,Math.ceil(g.items.length/3))*160+34;
+  y+=Math.max(1,Math.ceil(g.items.length/3))*pitch+34;
  }
  nodes.push({kind:'root',x:16,y:24,width:144,height:64});
  return {width:1140,height:Math.max(112,y),nodes,edges};
