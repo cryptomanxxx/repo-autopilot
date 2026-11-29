@@ -41,7 +41,7 @@ test('atomic transaction rolls back snapshot when history write fails',()=>{
 test('scope, deadline, concurrency, duplicate IDs and stale revisions are fenced',()=>{
  const s=createSymphonySession(config),a=symphonyTransition(s,reserve(s),2000);
  for(const e of [reserve(a,{agentId:'agent-2',milestoneId:'two'}),reserve(a),reserve(s),event(a,'stop',{repository:'other/repo'}),observe(a,{agentRevision:2})])assert.throws(()=>symphonyTransition(a,e,3000));
- assert.throws(()=>symphonyTransition(s,reserve(s),s.deadline));
+ const expired=symphonyTransition(s,reserve(s),s.deadline);assert.equal(expired.updatedAt,s.deadline);assert.equal(expired.agents.length,0);assert.equal(symphonyJournalStatus(expired).state,'closed');
  const b=symphonyTransition(a,observe(a),3000);
  assert.throws(()=>symphonyTransition(b,reserve(b),4000));
  assert.throws(()=>symphonyTransition(b,observe(b,{agentRevision:2}),4000));
@@ -64,4 +64,27 @@ test('invalid configurations and simultaneous same-milestone reservations fail c
  const s=createSymphonySession({...config,maxAgents:2}),a=symphonyTransition(s,reserve(s),2000);
  assert.throws(()=>symphonyTransition(a,reserve(a,{agentId:'agent-2'}),3000));
  assert.throws(()=>symphonyTransition(a,reserve(a,{agentId:'agent-2',milestoneId:'missing'}),3000));
+});
+
+test('expired reservation persists closure across restart and prevents admission after clock rollback',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'symphony-expiry-'));const path=join(dir,'journal.db');
+ let handle;
+ try{
+  handle=open(path);const s=handle.journal.start(config);
+  const closed=handle.journal.advance(reserve(s),s.deadline);
+  assert.equal(closed.updatedAt,s.deadline);assert.equal(closed.stopRequested,true);assert.equal(closed.agents.length,0);
+  assert.equal(symphonyJournalStatus(closed).state,'closed');
+  handle.db.close();handle=null;handle=open(path);
+  assert.deepEqual(handle.journal.load(),closed);assert.deepEqual(handle.journal.history().map(x=>x.revision),[0,1]);
+  const fault=handle.journal.advance(reserve(closed),s.deadline-1);
+  assert.equal(fault.clockFault,true);assert.equal(fault.agents.length,0);assert.equal(fault.updatedAt,s.deadline);
+  assert.throws(()=>handle.journal.advance(reserve(fault),s.deadline+1));
+ }finally{if(handle)handle.db.close();rmSync(dir,{recursive:true,force:true});}
+});
+test('late running observation commits closure but preserves reservation for reconciliation',()=>{
+ const s=createSymphonySession(config),a=symphonyTransition(s,reserve(s),2000);
+ const b=symphonyTransition(a,observe(a,{status:'running'}),s.deadline);
+ assert.equal(b.updatedAt,s.deadline);assert.deepEqual(b.agents,a.agents);assert.equal(symphonyJournalStatus(b).state,'draining');
+ const c=symphonyTransition(b,observe(b),s.deadline+1);
+ assert.equal(symphonyJournalStatus(c).state,'closed');
 });
