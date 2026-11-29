@@ -139,6 +139,14 @@
           "id": "RA-RESEARCH-PLAN-3",
           "label": "Complete acceptance mappings and research validation",
           "pr": null
+        },
+        {
+          "id": "RA-RESEARCH-PLAN-4",
+          "label": "Automatic PR association and live progress tracking",
+          "pr": null,
+          "progressPrs": [
+            155
+          ]
         }
       ]
     },

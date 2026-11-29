@@ -118,7 +118,7 @@ export async function handle(request,env,{fetchImpl=fetch,now=Date.now}={}) {
   }
 }
 
-import {readResearchPlan} from './research-plan.js';
+import {readResearchPlanWithOpenPulls} from './research-plan.js';
 
 async function route(request,env,config,url,{fetchImpl,now}) {
   const store=chatStore(env);
@@ -205,7 +205,7 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     const requested=url.searchParams.get('repo');
     if(!requested)throw new UserError(400,'Repository required.');
     const repository=await resolveRepository(requested,access);
-    return json(200,await readResearchPlan(github(repository),repository));
+    return json(200,await readResearchPlanWithOpenPulls(github(repository),repository));
   });
   if(request.method==='GET'&&url.pathname==='/api/cloud/status') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Cloud status is owner-only.');

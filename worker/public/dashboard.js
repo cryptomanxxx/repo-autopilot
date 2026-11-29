@@ -3,9 +3,9 @@ import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,l
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
 
-import {renderResearchPlan} from './research-plan.js?v=graph-154';
+import {renderResearchPlan} from './research-plan.js?v=graph-156';
 
-let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null;
+let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0;
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;
 const $=id=>document.getElementById(id);
 const REFRESH_MS=180000,VERSION_MS=15000;
@@ -272,7 +272,7 @@ function invalidateResearch() {
 export function clearResearch() {
   clearCapacityScenario();
   researchEpoch++;researchSnapshot=null;researchError=false;
-  planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;
+  planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('research-results').replaceChildren();$('research-status').textContent='';
   $('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
@@ -287,7 +287,7 @@ function drawPlan(){
 async function loadResearchPlan(){
  if(!api||!planVisible()||planLoading||!repository())return;
  const target=repository(),epoch=planEpoch;
- planLoading=true;planSnapshot={repository:target,state:'loading'};drawPlan();
+ planLoading=true;if(planSnapshot?.state!=='loaded'){planSnapshot={repository:target,state:'loading'};drawPlan();}else $('research-plan-refresh').disabled=true;
  try{
   const query='repo='+encodeURIComponent(target);
   const before=await api('/api/dashboard/version?'+query);
@@ -296,7 +296,7 @@ async function loadResearchPlan(){
   if(result.repository!==target)throw new Error('Repository mismatch');
   planSnapshot=result;planVersion=before.version;
  }catch{if(epoch===planEpoch&&target===repository())planSnapshot={repository:target,state:'error'};}
- finally{if(epoch===planEpoch&&target===repository()){planLoading=false;drawPlan();}}
+ finally{if(epoch===planEpoch&&target===repository()){planLoading=false;planLastLoad=Date.now();drawPlan();}}
 }
 let planVersionChecking=false;
 async function checkPlanVersion(){
@@ -304,6 +304,6 @@ async function checkPlanVersion(){
  const target=repository(),epoch=planEpoch;planVersionChecking=true;
  try{
   const v=await api('/api/dashboard/version?repo='+encodeURIComponent(target));
-  if(epoch===planEpoch&&target===repository()&&planVisible()&&v.version!==planVersion)await loadResearchPlan();
+  if(epoch===planEpoch&&target===repository()&&planVisible()&&(v.version!==planVersion||Date.now()-planLastLoad>=REFRESH_MS))await loadResearchPlan();
  }catch{}finally{planVersionChecking=false;}
 }
