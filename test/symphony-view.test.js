@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview,symphonyMergePolicyPreview,resetSymphonySession} from '../worker/public/symphony-view.js';
+import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview,symphonyMergePolicyPreview,resetSymphonySession,clearSymphonyProbe} from '../worker/public/symphony-view.js';
 import {readFileSync} from 'node:fs';
 test('unconnected and unavailable metrics remain unknown',()=>{for(const m of [null,{state:'unavailable'}])assert.ok(symphonyMetrics(m).every(([,v])=>v==='Unknown'));});
 test('historical zero and numeric usage distinct from unknown',()=>{const v=Object.fromEntries(symphonyMetrics({running:0,retrying:1,blocked:2,totals:{inputTokens:10,outputTokens:4,totalTokens:14,aggregateRuntimeSeconds:2.5}}));assert.equal(v['Running sessions'],'0');assert.equal(v['Total tokens'],'14');assert.equal(v['Aggregate session runtime (seconds)'],'2.5');assert.equal(v['Remaining account quota'],'Unknown');assert.equal(v['Total queued tasks'],'Unknown');});
-test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
+test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
 function mockDOM(){
  const nodes=new Map();
  function node(){return {children:[],textContent:'',value:'',checked:false,files:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}};}
- for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview'])nodes.set(id,node());
+ for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result'])nodes.set(id,node());
  return {nodes,document:{getElementById:id=>nodes.get(id),createElement:()=>node()}};
 }
 const bytes=()=>new TextEncoder().encode(JSON.stringify({generated_at:'2026-01-01T00:00:00Z',counts:{running:0,retrying:0,blocked:0},running:[],retrying:[],blocked:[],codex_totals:{input_tokens:0,output_tokens:0,total_tokens:0,seconds_running:0},rate_limits:null}));
@@ -52,5 +52,35 @@ test('merge policy preference is local and reset on session reset or clear',()=>
  assert.equal(select.value,'manual');select.value='autonomous';select.onchange();assert.match(preview.textContent,/Autonomous merge/);
  resetSymphonySession();assert.equal(select.value,'manual');assert.match(preview.textContent,/Manual approval/);
  select.value='autonomous';select.onchange();clearSymphony();assert.equal(select.value,'manual');assert.match(preview.textContent,/Manual approval/);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('manual diagnostic accepts numeric PR input and calls the scoped API exactly once',async()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{
+  const calls=[];let repo='owner/repo';
+  initSymphony({repository:()=>repo,home:()=> 'owner/repo',isActive:()=>true,api:async(...args)=>{calls.push(args);return {state:'observed',mergeAuthorized:false};}});
+  const input=nodes.get('symphony-probe-pr'),button=nodes.get('symphony-probe-run');
+  for(const value of ['','0','-1','1.5','01','1e2','1000000000','abc']){
+   input.value=value;await button.onclick();
+  }
+  assert.equal(calls.length,0);
+  repo='owner/other';input.value='171';await button.onclick();assert.equal(calls.length,0);
+  repo='owner/repo';await button.onclick();
+  assert.deepEqual(calls,[['/api/symphony/ci-probe',{repository:'owner/repo',number:171},45000]]);
+  assert.match(nodes.get('symphony-probe-status').textContent,/qualification still required/);
+  assert.equal(nodes.get('symphony-probe-result').hidden,false);
+  assert.equal(button.disabled,false);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+test('manual diagnostic suppresses concurrent clicks and discards late results after clear',async()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{
+  let release,calls=0;
+  initSymphony({repository:()=> 'owner/repo',home:()=> 'owner/repo',isActive:()=>true,api:()=>{calls++;return new Promise(resolve=>{release=resolve;});}});
+  nodes.get('symphony-probe-pr').value='171';const button=nodes.get('symphony-probe-run');
+  const pending=button.onclick();assert.equal(button.disabled,true);await button.onclick();assert.equal(calls,1);
+  clearSymphonyProbe();release({state:'observed',mergeAuthorized:false});await pending;
+  assert.equal(nodes.get('symphony-probe-result').hidden,true);assert.equal(nodes.get('symphony-probe-result').textContent,'');assert.equal(button.disabled,false);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
