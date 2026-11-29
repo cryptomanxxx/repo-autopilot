@@ -3,7 +3,7 @@ import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,l
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
 
-import {renderResearchPlan} from './research-plan.js?v=graph-144';
+import {renderResearchPlan} from './research-plan.js?v=graph-145';
 
 let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null;
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {researchPlanModel,renderResearchPlan} from '../worker/public/research-plan.js';
+import {researchPlanModel,renderResearchPlan,filterResearchGroups} from '../worker/public/research-plan.js';
 import {validateResearchManifest,readResearchPlan} from '../worker/src/research-plan.js';
 const repository='owner/repo',sha='a'.repeat(40);
 const manifest={version:1,groups:[{title:'Track',source:'docs/plan.md',items:[{id:'one',label:'Reference implementation',pr:100},{id:'two',label:'Future work',pr:null}]}]};
@@ -69,5 +69,40 @@ test('network navigation exposes all evidence nodes and zoom controls',async()=>
   assert.ok(descendants(container).some(n=>n.textContent==='125%'));
   descendants(container).find(n=>n.textContent==='Reset view').onclick();
   assert.ok(descendants(container).some(n=>n.textContent==='100%'));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('research filters combine track, evidence status and case-insensitive ID, text or PR search without mutation',()=>{
+ const groups=[{title:'Track A',items:[{id:'A-1',label:'Optical memory',pr:100,state:'merged'},{id:'A-2',label:'Pending test',pr:null,state:'unmapped'}]},{title:'Track B',items:[{id:'B-1',label:'Optical memory',pr:200,state:'open'}]}];
+ const before=JSON.stringify(groups);
+ const ids=opts=>filterResearchGroups(groups,opts).flatMap(g=>g.items.map(i=>i.id));
+ assert.deepEqual(ids({query:' OPTICAL '}),['A-1','B-1']);
+ assert.deepEqual(ids({query:'pr #100',track:'Track A',state:'merged'}),['A-1']);
+ assert.deepEqual(ids({query:'memory',state:'open'}),['B-1']);
+ assert.deepEqual(ids({query:'a-2'}),['A-2']);
+ assert.deepEqual(ids({track:'Track B',state:'merged'}),[]);
+ assert.deepEqual(ids({query:'no match'}),[]);
+ assert.equal(JSON.stringify(groups),before);
+});
+test('filters update graph and list, clear hidden selection, and reset across repositories',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const snapshot=await readResearchPlan(client(merged),repository),container=fakeNode('div'),status=fakeNode('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  descendants(container).find(n=>n.className==='rp-node').onclick();
+  const search=descendants(container).find(n=>n.type==='search');
+  search.value='Future';search.oninput();
+  assert.equal(descendants(container).filter(n=>n.className==='rp-node').length,1);
+  assert.ok(!descendants(container).some(n=>n.href==='https://github.com/owner/repo/pull/100'));
+  descendants(container).find(n=>n.textContent==='List'&&n.tag==='button').onclick();
+  assert.equal(descendants(container).filter(n=>n.tag==='li').length,1);
+  search.value='none';search.oninput();
+  assert.ok(descendants(container).some(n=>n.textContent.startsWith('No milestones match')));
+  descendants(container).find(n=>n.textContent==='Clear filters'&&n.tag==='button').onclick();
+  assert.equal(descendants(container).filter(n=>n.tag==='li').length,2);
+  search.value='Future';search.oninput();
+  renderResearchPlan({repository:'other/repo',snapshot:{...snapshot,repository:'other/repo'},container,status});
+  assert.equal(descendants(container).find(n=>n.type==='search').value,'');
+  assert.equal(descendants(container).filter(n=>n.className==='rp-node').length,2);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

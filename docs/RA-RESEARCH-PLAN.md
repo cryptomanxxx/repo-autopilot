@@ -15,3 +15,7 @@ Graph is the default view, with a retained List alternative. Repository root, re
 ## RA-GRAPH-02 — interactive network navigation
 
 Adds Network alongside default Graph and List. Deterministic non-overlapping repository/track/milestone positions and SVG membership edges; native scroll/swipe panning and keyboard scroll, bounded 50–175% button zoom and reset. Shared evidence inspector and status colors. No invented research dependencies, new API requests, external libraries or agent execution. Viewport resets when the network is rebuilt; pinch zoom and freeform drag are not implemented. Two synthetic layout/UI tests added; local tests not run. Next: search/filter, board, explicit dependency schema and evidence mapping.
+
+## RA-GRAPH-03 — research search and filtering
+
+Local case-insensitive substring search across milestone IDs, labels, track names and PR numbers, combined with exact track and evidence-state filters in Graph, Network and List. Empty groups are hidden and no-match state is explicit. Summary counts remain repository-wide; a separate visible count reports filtered milestones. Filters persist across view changes and same-repository evidence refresh, reset on repository scope clear/change, and hidden selections are cleared. Network layout is rebuilt on filter changes, resetting its viewport. No additional GitHub calls, dependencies or agent actions. Two synthetic regression tests added; local tests not run. Next: Board and explicit research dependency schema.
