@@ -76,3 +76,15 @@
 .rp-detail[data-state=open] .rp-status{color:#b8d2ff}
 .rp-detail[data-state=unverified] .rp-status{color:#f5c27a}
 .rp-track li{margin:10px 0}
+
+.rp-network-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.rp-network-controls button{min-height:44px;min-width:44px}
+.rp-network-viewport{width:100%;height:min(65vh,640px);min-height:280px;overflow:auto;overscroll-behavior:contain;border:1px solid #435975;border-radius:12px;background:#0b1220;touch-action:pan-x pan-y}
+.rp-network-viewport:focus-visible{outline:2px solid #81aaff;outline-offset:2px}
+.rp-network-surface{position:relative;overflow:hidden}
+.rp-network-scene{position:absolute;top:0;left:0;transform-origin:top left}
+#research-view .rp-network-edges{position:absolute;inset:0;width:100%;height:100%;max-height:none;background:transparent;pointer-events:none}
+.rp-network-edges path{fill:none;stroke:#64748b;stroke-width:1.5}
+.rp-network-position{position:absolute;box-sizing:border-box}
+.rp-network-heading{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;background:#172b48;border:1px solid #81aaff;border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;overflow:auto}
+.rp-network-position.rp-node{overflow:auto;min-height:0}
