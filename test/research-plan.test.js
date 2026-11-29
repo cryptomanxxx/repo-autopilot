@@ -307,3 +307,27 @@ test('live discovery filters by encoded default branch before the bounded list r
  assert.equal(r.livePullsState,'loaded');
  assert.deepEqual(requests,['pulls?state=open&base=release%2Fmain%2Bstable&per_page=30&sort=updated&direction=desc']);
 });
+
+test('graph highlights only observed changes, keeps latest summary and resets on session clear',async()=>{
+ const {resetResearchPlanView}=await import('../worker/public/research-plan.js');
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ const container=fakeNode('div'),status=fakeNode('p');
+ try{
+  const plan=await readResearchPlan(client(merged),repository);
+  const p={number:158,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: two'};
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(plan,[]),container,status});
+  assert.ok(!descendants(container).some(n=>n.dataset.change));
+  const next=attachOpenResearchPulls(plan,[p]);
+  renderResearchPlan({repository,snapshot:next,container,status});
+  const changed=descendants(container).filter(n=>n.dataset.change);
+  assert.equal(changed.length,1);assert.equal(changed[0].dataset.change,'open');
+  assert.ok(descendants(changed[0]).some(n=>n.textContent==='NEW PR'));
+  assert.ok(descendants(container).some(n=>n.textContent.includes('Newly observed PR #158')));
+  descendants(container).find(n=>n.textContent==='Highlight latest changes').onclick();
+  assert.equal(descendants(container).filter(n=>n.dataset.change).length,1);
+  resetResearchPlanView(container);
+  renderResearchPlan({repository,snapshot:next,container,status});
+  assert.ok(!descendants(container).some(n=>n.dataset.change));
+ }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
