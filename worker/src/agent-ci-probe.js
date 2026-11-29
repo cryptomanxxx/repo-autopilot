@@ -64,7 +64,7 @@ export async function probeAgentCI({repository,number,token,fetchImpl=fetch,cloc
   const r=await readAgentCI({assignment,token,fetchImpl:transport,clock});
   if(requests.some(x=>x.status===401))return {...base,state:'blocked',reason:'github-sign-in-expired'};
   if(r.state!=='observed-ci')return {...base,headSha:assignment.headSha,state:'blocked',reason:r.reason};
-  return {...base,headSha:assignment.headSha,state:'observed',reason:r.assessment.reason,policyDigest:r.policy.policyDigest,requiredCount:r.policy.required.length,checkCount:r.observation.checks.length,statusCount:r.observation.statuses.length,otherRuleTypes:r.policy.otherRuleTypes,assessment:r.assessment.state};
+  return {...base,headSha:assignment.headSha,state:'observed',reason:r.assessment.reason,policyDigest:r.policy.policyDigest,classicProtectionState:r.policy.classicProtectionState,branchProtectionComplete:r.policy.branchProtectionComplete,requiredCount:r.policy.required.length,requiredChecks:r.policy.required.map(c=>({context:c.context,appId:c.appId,matchingChecks:r.observation.checks.filter(x=>x.name===c.context&&c.appId!==null&&x.appId===c.appId).length,matchingSuccessfulChecks:r.observation.checks.filter(x=>x.name===c.context&&c.appId!==null&&x.appId===c.appId&&x.status==='completed'&&x.conclusion==='success').length})),checkCount:r.observation.checks.length,statusCount:r.observation.statuses.length,otherRuleTypes:r.policy.otherRuleTypes,assessment:r.assessment.state};
  }catch{return {...base,state:'blocked',reason:'probe-unavailable'};}
  };
  let result;
