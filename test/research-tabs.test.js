@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RESEARCH_SECTIONS,researchSection,nextResearchSection,initResearchTabs} from '../worker/public/research-tabs.js';
-test('exact seven navigation sections and safe fallback',()=>{
- assert.deepEqual(RESEARCH_SECTIONS,['overview','symphony','dare','codex','evidence','safety','cloud']);
+test('exact eight navigation sections and safe fallback',()=>{
+ assert.deepEqual(RESEARCH_SECTIONS,['overview','plan','symphony','dare','codex','evidence','safety','cloud']);
  assert.equal(researchSection('unknown'),'overview');assert.equal(researchSection(null),'overview');
 });
 test('keyboard navigation wraps and supports Home and End',()=>{
