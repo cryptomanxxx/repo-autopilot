@@ -1,6 +1,7 @@
 // Client-local observation differences, never inferred PR creation or merge times.
 const refs=(i,key)=>(i[key]||[]).map(p=>[p.pr,p.state]).sort((a,b)=>a[0]-b[0]);
-const signature=i=>JSON.stringify([i.state,i.pr,i.dependencyState,i.label,refs(i,'progressEvidence')]);
+const normalized=v=>Array.isArray(v)?[...new Set(v)].sort():null;
+const signature=i=>JSON.stringify([i.state,i.pr,i.dependencyState,i.label,refs(i,'progressEvidence'),normalized(i.dependsOn),normalized(i.waitingFor),normalized(i.unknownDependencies)]);
 export const HIGHLIGHT_MS=15000;
 export function researchChanges(previous,current){
  if(previous?.state!=='loaded'||current?.state!=='loaded'||previous.repository!==current.repository)return [];
