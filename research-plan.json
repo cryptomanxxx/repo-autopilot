@@ -145,7 +145,10 @@
         {
           "id": "RA-SYMPHONY-14",
           "label": "Authenticated CI evidence integration, qualification and controller binding",
-          "pr": null
+          "pr": null,
+          "progressPrs": [
+            170
+          ]
         }
       ]
     },
