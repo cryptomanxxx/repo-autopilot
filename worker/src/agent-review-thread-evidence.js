@@ -40,9 +40,9 @@ export async function readAgentReviewThreads({assignment:a,token,fetchImpl=fetch
     // GraphQL Bot.login omits the REST [bot] suffix; retain both exact spellings.
     if(['chatgpt-codex-connector','chatgpt-codex-connector[bot]'].includes(root.author.login)){
      if(!sha(root.originalCommit?.oid))throw Error('finding-commit');
-     findings.push({findingId:root.fullDatabaseId,commit:root.originalCommit.oid,createdAt:Date.parse(root.createdAt)});
+     findings.push({findingId:root.fullDatabaseId,commit:root.originalCommit.oid,createdAt:Date.parse(root.createdAt),updatedAt:Date.parse(root.updatedAt)});
     }
-    threads.push({findingId:root.fullDatabaseId,threadId:t.id,resolved:t.isResolved,replies:replies.map(c=>{
+    threads.push({findingId:root.fullDatabaseId,threadId:t.id,resolved:t.isResolved,rootCreatedAt:Date.parse(root.createdAt),rootUpdatedAt:Date.parse(root.updatedAt),replies:replies.map(c=>{
      const n=c.author.databaseId;
      if(!Number.isSafeInteger(n)||n<1)throw Error('actor-id');
      return {replyId:c.fullDatabaseId,actorId:String(n),createdAt:Date.parse(c.createdAt),updatedAt:Date.parse(c.updatedAt)};
@@ -55,7 +55,7 @@ export async function readAgentReviewThreads({assignment:a,token,fetchImpl=fetch
   const first=await read(),last=await read(),end=clock();
   if(!time(end)||end<start||end-start>MERGE_EVIDENCE_MAX_AGE_MS)return unavailable('observation-window-expired');
   if(JSON.stringify(first)!==JSON.stringify(last))return unavailable('review-changed-during-read');
-  if(Date.parse(last.updatedAt)>end||last.findings.some(f=>f.createdAt>start)||last.threads.some(t=>t.replies.some(r=>r.createdAt>start||r.updatedAt>start)))return unavailable('future-or-changing-comment');
+  if(Date.parse(last.updatedAt)>end||last.findings.some(f=>f.createdAt>start)||last.threads.some(t=>t.rootCreatedAt>start||t.rootUpdatedAt>start||t.replies.some(r=>r.createdAt>start||r.updatedAt>start)))return unavailable('future-or-changing-comment');
   // Inline threads only. Top-level review/issue findings and current-head
   // positive Codex clearance are not covered, so never claim complete lifecycle evidence.
   return {state:'observed-inline',reason:null,observation:{...scope,observedAt:start,complete:false,inlineComplete:true,findings:last.findings,threads:last.threads,positiveReview:null,reviewHeadSha:null,clearedAt:null},resolveAuthorized:false,mergeAuthorized:false,liveVerified:false};
