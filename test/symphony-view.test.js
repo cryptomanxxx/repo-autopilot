@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview} from '../worker/public/symphony-view.js';
+import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview,symphonyMergePolicyPreview,resetSymphonySession} from '../worker/public/symphony-view.js';
 import {readFileSync} from 'node:fs';
 test('unconnected and unavailable metrics remain unknown',()=>{for(const m of [null,{state:'unavailable'}])assert.ok(symphonyMetrics(m).every(([,v])=>v==='Unknown'));});
 test('historical zero and numeric usage distinct from unknown',()=>{const v=Object.fromEntries(symphonyMetrics({running:0,retrying:1,blocked:2,totals:{inputTokens:10,outputTokens:4,totalTokens:14,aggregateRuntimeSeconds:2.5}}));assert.equal(v['Running sessions'],'0');assert.equal(v['Total tokens'],'14');assert.equal(v['Aggregate session runtime (seconds)'],'2.5');assert.equal(v['Remaining account quota'],'Unknown');assert.equal(v['Total queued tasks'],'Unknown');});
-test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
+test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
 function mockDOM(){
  const nodes=new Map();
  function node(){return {children:[],textContent:'',value:'',checked:false,files:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}};}
- for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview'])nodes.set(id,node());
+ for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview'])nodes.set(id,node());
  return {nodes,document:{getElementById:id=>nodes.get(id),createElement:()=>node()}};
 }
 const bytes=()=>new TextEncoder().encode(JSON.stringify({generated_at:'2026-01-01T00:00:00Z',counts:{running:0,retrying:0,blocked:0},running:[],retrying:[],blocked:[],codex_totals:{input_tokens:0,output_tokens:0,total_tokens:0,seconds_running:0},rate_limits:null}));
@@ -35,4 +35,22 @@ test('adaptive preview is explicit, bounded and never claims live scaling',()=>{
 test('adaptive selection is ephemeral and resets to manual one agent',()=>{
  const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
  try{initSymphony({repository:()=> 'owner/repo',isActive:()=>true});nodes.get('symphony-agents').value='auto';nodes.get('symphony-agents').onchange();assert.match(nodes.get('symphony-session-preview').textContent,/Adaptive preview/);clearSymphony();assert.equal(nodes.get('symphony-agents').value,'1');}finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('merge policy preview has strict choices and denies authority',()=>{
+ assert.match(symphonyMergePolicyPreview('manual'),/operator approves every merge/);
+ assert.match(symphonyMergePolicyPreview('autonomous'),/green required CI/);
+ assert.match(symphonyMergePolicyPreview('autonomous'),/current commit/);
+ assert.match(symphonyMergePolicyPreview('autonomous'),/No merge authority/);
+ for(const value of [undefined,null,true,'auto','AUTONOMOUS',''])assert.match(symphonyMergePolicyPreview(value),/Invalid merge policy/);
+ const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');
+ assert.ok(html.includes('<option value="manual" selected>Manual approval</option><option value="autonomous">Autonomous merge</option>'));
+});
+test('merge policy preference is local and reset on session reset or clear',()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{initSymphony({repository:()=> 'owner/repo',isActive:()=>true});const select=nodes.get('symphony-merge-policy'),preview=nodes.get('symphony-merge-preview');
+ assert.equal(select.value,'manual');select.value='autonomous';select.onchange();assert.match(preview.textContent,/Autonomous merge/);
+ resetSymphonySession();assert.equal(select.value,'manual');assert.match(preview.textContent,/Manual approval/);
+ select.value='autonomous';select.onchange();clearSymphony();assert.equal(select.value,'manual');assert.match(preview.textContent,/Manual approval/);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

@@ -122,6 +122,14 @@
         {
           "id": "RA-SYMPHONY-12",
           "label": "AI agent manifest and enforceable repository review lifecycle policy",
+          "pr": null,
+          "progressPrs": [
+            159
+          ]
+        },
+        {
+          "id": "RA-SYMPHONY-13",
+          "label": "Merge Policy configuration and authenticated session-scoped authorization",
           "pr": null
         }
       ]

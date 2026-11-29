@@ -2,7 +2,7 @@ import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-k
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
 import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=graph-158';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
-import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession} from './symphony-view.js?v=adaptive-140';
+import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession} from './symphony-view.js?v=merge-policy-160';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
 import {initResearchTabs} from './research-tabs.js?v=research-plan-141';
 import {updateRepositoryLink} from './repository-link.js';
