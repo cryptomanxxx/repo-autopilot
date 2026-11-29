@@ -62,8 +62,8 @@ test('network navigation exposes all evidence nodes and zoom controls',async()=>
   const snapshot=await readResearchPlan(client(merged),repository),container=node('div'),status=node('p');
   renderResearchPlan({repository,snapshot,container,status});
   descendants(container).find(n=>n.tag==='button'&&n.textContent==='Network').onclick();
-  const nodes=descendants(container).filter(n=>n.className?.includes('rp-network-position')&&n.tag==='button');
-  assert.equal(nodes.length,2);nodes[0].onclick();
+  const nodes=descendants(container).filter(n=>n.className?.includes('rp-network-position')&&n.className?.includes('rp-node-card'));
+  assert.equal(nodes.length,2);nodes[0].children.find(n=>n.tag==='button').onclick();
   assert.ok(descendants(container).some(n=>n.href==='https://github.com/owner/repo/pull/100'));
   descendants(container).find(n=>n.attrs['aria-label']==='Zoom in').onclick();
   assert.ok(descendants(container).some(n=>n.textContent==='125%'));
@@ -199,5 +199,29 @@ test('network renders and toggles prerequisite arrows and reports hidden links a
   const search=descendants(container).find(n=>n.type==='search');search.value='Second';search.oninput();
   assert.ok(!descendants(container).some(n=>n.attrs.class==='rp-dependency-edge'));
   assert.ok(descendants(container).some(n=>n.textContent.includes('1 additional links touch hidden milestones')));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('graph and network show separate direct PR links below mapped milestone buttons',async()=>{
+ const original=globalThis.document;
+ function node(tag){const n=fakeNode(tag);n.style={};n.scrollLeft=0;n.scrollTop=0;n.getAttribute=k=>n.attrs[k];n.classList={add(c){n.className=(n.className||'')+' '+c;}};return n;}
+ globalThis.document={createElement:node,createElementNS:(_ns,tag)=>node(tag)};
+ try{
+  const snapshot=await readResearchPlan(client(merged),repository),container=node('div'),status=node('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  for(const mode of ['Graph','Network']){
+   descendants(container).find(n=>n.tag==='button'&&n.textContent===mode).onclick();
+   const cards=descendants(container).filter(n=>n.className?.split(' ').includes('rp-node-card'));
+   assert.equal(cards.length,2);
+   const mapped=cards.find(n=>n.dataset.state==='merged'),unmapped=cards.find(n=>n.dataset.state==='unmapped');
+   assert.equal(mapped.children[0].tag,'button');
+   const a=mapped.children[1];assert.equal(a.tag,'a');assert.equal(a.textContent,'PR #100');assert.equal(a.href,'https://github.com/owner/repo/pull/100');assert.equal(a.target,'_blank');assert.equal(a.rel,'noopener noreferrer');
+   assert.equal(unmapped.children[1].textContent,'No PR mapping');assert.ok(!descendants(unmapped).some(n=>n.tag==='a'));
+   mapped.children[0].onclick();assert.equal(mapped.children[0].attrs['aria-pressed'],'true');
+   assert.ok(descendants(container).some(n=>n.textContent==='View PR #100'));
+  }
+  renderResearchPlan({repository,snapshot:await readResearchPlan(client({...merged,merged:false}),repository),container,status});
+  assert.ok(descendants(container).some(n=>n.className==='rp-node-pr'&&n.href==='https://github.com/owner/repo/pull/100'));
+  assert.ok(!descendants(container).some(n=>n.className?.split(' ').includes('rp-node-card')&&n.dataset.state==='merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

@@ -176,7 +176,7 @@
         {
           "id": "RA-GRAPH-05",
           "label": "Research Dependency Engine — explicit dependency schema, validation and read-only dependency visualization",
-          "pr": null,
+          "pr": 150,
           "dependsOn": [
             "RA-GRAPH-04"
           ]

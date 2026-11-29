@@ -118,3 +118,20 @@
 .rp-network-legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12px;color:#cfdbec;margin:12px 0}
 .rp-network-legend span:nth-child(2){color:#67e8f9}
 .rp-network-legend span:nth-child(3){color:#f5c27a}
+
+/* PR link is a sibling of the selection button, never nested in it. */
+#research-panel-plan .rp-node-card{display:flex;flex-direction:column;min-width:0;border:1px solid #65758b;border-radius:9px;background:#1c293c;overflow:hidden}
+#research-panel-plan .rp-node-card[data-state=merged]{background:#123a30;border-color:#50b98a}
+#research-panel-plan .rp-node-card[data-state=open]{background:#192f50;border-color:#81aaff}
+#research-panel-plan .rp-node-card[data-state=unverified]{border-style:dashed;border-color:#f5c27a}
+#research-panel-plan .rp-node-card .rp-node{width:100%;flex:1;background:transparent;border:0;border-radius:8px;color:#f1f5f9;min-height:64px}
+#research-panel-plan .rp-node-card .rp-node[aria-pressed=true],#research-panel-plan .rp-node-card .rp-node:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+#research-panel-plan .rp-node[data-state=merged]{color:#e0faed}
+#research-panel-plan .rp-node[data-state=merged] .rp-symbol{color:#86efac}
+#research-panel-plan .rp-detail[data-state=merged] .rp-status,#research-panel-plan .rp-track li[data-state=merged]{color:#a6efc5}
+#research-panel-plan .rp-node-pr,#research-panel-plan .rp-node-no-pr{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px 6px;box-sizing:border-box;font-size:12px;overflow-wrap:anywhere;border-top:1px solid #64748b}
+#research-panel-plan .rp-node-pr{color:#dbeafe;text-decoration:underline;font-weight:600}
+#research-panel-plan .rp-node-card[data-state=merged] .rp-node-pr{color:#bbf7d0}
+#research-panel-plan .rp-node-no-pr{color:#cbd5e1}
+#research-panel-plan .rp-node-pr:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+#research-panel-plan .rp-network-position.rp-node-card .rp-node{min-height:0;overflow:auto}

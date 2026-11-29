@@ -1,4 +1,4 @@
-import {mountResearchNetwork} from './research-network.js?v=150';
+import {mountResearchNetwork} from './research-network.js?v=151';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
  if(snapshot?.repository!==repository||snapshot.state!=='loaded'||!Array.isArray(snapshot.groups))return null;
@@ -117,6 +117,13 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    b.setAttribute('aria-label',i.id+' — '+stateLabel(i)+' — '+dependencyLabel(i));b.setAttribute('aria-pressed','false');
    b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));buttons.set(i.id,b);return b;
   }
+  function wrapNode(i){
+   const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;
+   card.append(makeNode(i));
+   if(Number.isSafeInteger(i.pr)&&i.pr>0){const a=link('PR #'+i.pr,base+'/pull/'+i.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+i.pr+' for '+i.id+' on GitHub (new tab)');card.append(a);}
+   else card.append(el('span','No PR mapping','rp-node-no-pr'));
+   return card;
+  }
   if(view.mode==='board'){
    const board=el('div',undefined,'rp-board');
    for(const column of researchBoardColumns(visible)){
@@ -135,7 +142,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    panel.append(board,detail);showDetail(view.selected);return;
   }
   if(view.mode==='network'){
-   mountResearchNetwork({host:panel,groups:visible,allGroups:model,repository,makeNode,el,button});
+   mountResearchNetwork({host:panel,groups:visible,allGroups:model,repository,makeNode:wrapNode,el,button});
    panel.append(detail);showDetail(view.selected);return;
   }
   const root=el('div',repository,'rp-root');panel.append(root);
@@ -145,7 +152,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    const count=g.items.filter(i=>i.state==='merged').length;
    section.append(el('h4',g.title),el('p',count+' / '+g.items.length+' verified merges','muted small'));
    const nodes=el('div',undefined,'rp-nodes');
-   for(const i of g.items)nodes.append(makeNode(i));
+   for(const i of g.items)nodes.append(wrapNode(i));
    section.append(nodes);grid.append(section);
   }
   panel.append(detail);showDetail(view.selected);
