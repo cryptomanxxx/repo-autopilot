@@ -3,7 +3,7 @@ import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,l
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
 
-import {renderResearchPlan} from './research-plan.js?v=graph-156';
+import {renderResearchPlan,resetResearchPlanView} from './research-plan.js?v=graph-158';
 
 let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0;
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;
@@ -275,7 +275,7 @@ export function clearResearch() {
   planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('research-results').replaceChildren();$('research-status').textContent='';
-  $('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
+  resetResearchPlanView($('research-plan-results'));$('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
   if(!$('research-view').hidden) showResearch();
 }
 

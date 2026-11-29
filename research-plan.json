@@ -146,7 +146,8 @@
           "pr": null,
           "progressPrs": [
             155,
-            156
+            156,
+            157
           ]
         }
       ]
@@ -213,6 +214,14 @@
           "pr": null,
           "dependsOn": [
             "RA-GRAPH-06"
+          ]
+        },
+        {
+          "id": "RA-GRAPH-08",
+          "label": "Animated change detection and accessible live evidence highlights",
+          "pr": null,
+          "dependsOn": [
+            "RA-GRAPH-01"
           ]
         }
       ]

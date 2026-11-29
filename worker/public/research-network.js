@@ -3,7 +3,7 @@ export function networkLayout(groups){
  const nodes=[],edges=[];let y=24;
  for(const [index,g] of groups.entries()){
   const top=y;
-  const height=138+44*Math.max(0,...g.items.map(i=>(i.progressEvidence?.length||0)+(i.livePulls?.length||0)+(Number.isSafeInteger(i.pr)?1:0)-1));
+  const height=166+44*Math.max(0,...g.items.map(i=>(i.progressEvidence?.length||0)+(i.livePulls?.length||0)+(Number.isSafeInteger(i.pr)?1:0)-1));
   const pitch=height+22;
   for(const [i,item] of g.items.entries()){
    const x=430+(i%3)*240, rowY=top+Math.floor(i/3)*pitch;

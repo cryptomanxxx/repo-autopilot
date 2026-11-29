@@ -307,3 +307,55 @@ test('live discovery filters by encoded default branch before the bounded list r
  assert.equal(r.livePullsState,'loaded');
  assert.deepEqual(requests,['pulls?state=open&base=release%2Fmain%2Bstable&per_page=30&sort=updated&direction=desc']);
 });
+
+test('graph highlights only observed changes, keeps latest summary and resets on session clear',async()=>{
+ const {resetResearchPlanView}=await import('../worker/public/research-plan.js');
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ const container=fakeNode('div'),status=fakeNode('p');
+ try{
+  const plan=await readResearchPlan(client(merged),repository);
+  const p={number:158,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: two'};
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(plan,[]),container,status});
+  assert.ok(!descendants(container).some(n=>n.dataset.change));
+  const next=attachOpenResearchPulls(plan,[p]);
+  renderResearchPlan({repository,snapshot:next,container,status});
+  const changed=descendants(container).filter(n=>n.dataset.change);
+  assert.equal(changed.length,1);assert.equal(changed[0].dataset.change,'open');
+  assert.ok(descendants(changed[0]).some(n=>n.textContent==='NEW PR'));
+  assert.ok(descendants(container).some(n=>n.textContent.includes('Newly observed PR #158')));
+  descendants(container).find(n=>n.textContent==='Highlight latest changes').onclick();
+  assert.equal(descendants(container).filter(n=>n.dataset.change).length,1);
+  resetResearchPlanView(container);
+  renderResearchPlan({repository,snapshot:next,container,status});
+  assert.ok(!descendants(container).some(n=>n.dataset.change));
+ }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('replaying latest highlights preserves existing network viewport, zoom, pan and selection',async()=>{
+ const {resetResearchPlanView}=await import('../worker/public/research-plan.js');
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const original=globalThis.document;
+ function node(tag){const n=fakeNode(tag);n.style={};n.scrollLeft=0;n.scrollTop=0;n.getAttribute=k=>n.attrs[k];n.classList={add(c){n.className=(n.className||'')+' '+c;}};return n;}
+ globalThis.document={createElement:node,createElementNS:(_ns,tag)=>node(tag)};
+ const container=node('div'),status=node('p');
+ try{
+  const plan=await readResearchPlan(client(merged),repository);
+  const p={number:158,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: two'};
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(plan,[]),container,status});
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(plan,[p]),container,status});
+  descendants(container).find(n=>n.tag==='button'&&n.textContent==='Network').onclick();
+  const viewport=descendants(container).find(n=>n.className==='rp-network-viewport');
+  const card=descendants(container).find(n=>n.dataset.change==='open');
+  const selected=card.children[0];selected.onclick();
+  descendants(container).find(n=>n.attrs['aria-label']==='Zoom in').onclick();
+  viewport.scrollLeft=123;viewport.scrollTop=45;
+  descendants(container).find(n=>n.textContent==='Highlight latest changes').onclick();
+  assert.equal(descendants(container).find(n=>n.className==='rp-network-viewport'),viewport);
+  assert.equal(viewport.scrollLeft,123);assert.equal(viewport.scrollTop,45);
+  assert.ok(descendants(container).some(n=>n.textContent==='125%'));
+  assert.equal(descendants(container).find(n=>n.dataset.change==='open'),card);
+  assert.equal(selected.attrs['aria-pressed'],'true');
+  assert.equal(descendants(card).filter(n=>n.textContent==='NEW PR').length,1);
+ }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
