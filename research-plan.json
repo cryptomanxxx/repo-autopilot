@@ -79,7 +79,10 @@
         {
           "id": "RA-SYMPHONY-4",
           "label": "Durable session journal",
-          "pr": null
+          "pr": null,
+          "progressPrs": [
+            153
+          ]
         },
         {
           "id": "RA-SYMPHONY-5",
@@ -179,6 +182,9 @@
           "pr": 150,
           "dependsOn": [
             "RA-GRAPH-04"
+          ],
+          "progressPrs": [
+            149
           ]
         },
         {
@@ -187,6 +193,9 @@
           "pr": null,
           "dependsOn": [
             "RA-GRAPH-05"
+          ],
+          "progressPrs": [
+            152
           ]
         },
         {
