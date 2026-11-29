@@ -29,8 +29,13 @@ export function symphonyTransition(s,e,now){
  if(e.type==='tick')return now===s.updatedAt?s:n;
  if(e.type==='stop')return {...n,stopRequested:true};
  if(s.clockFault)fail();
+ // A rejected late admission must still commit the trusted deadline observation.
+ // Return a closed/draining snapshot with no new reservation; throwing would roll it back.
+ if((e.type==='reserve'||e.type==='observe'&&e.status==='running')&&now>=s.deadline){
+  return {...n,stopRequested:true};
+ }
  if(e.type==='reserve'){
-  if(s.revision>=1000||s.stopRequested||now>=s.deadline||!id(e.agentId)||!s.milestoneIds.includes(e.milestoneId)||
+  if(s.revision>=1000||s.stopRequested||!id(e.agentId)||!s.milestoneIds.includes(e.milestoneId)||
    s.agents.some(a=>a.agentId===e.agentId)||s.agents.filter(active).length>=s.maxAgents||s.agents.length>=1000)fail();
   // Do not allow simultaneous reference reservations for the same milestone.
   if(s.agents.some(a=>active(a)&&a.milestoneId===e.milestoneId))fail();
