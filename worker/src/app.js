@@ -118,7 +118,7 @@ export async function handle(request,env,{fetchImpl=fetch,now=Date.now}={}) {
   }
 }
 
-import {readResearchPlanWithOpenPulls} from './research-plan.js';
+import {readResearchPlanWithOpenPulls,HOME_PLAN_READ_LIMIT,DEFAULT_PLAN_READ_LIMIT} from './research-plan.js';
 
 async function route(request,env,config,url,{fetchImpl,now}) {
   const store=chatStore(env);
@@ -205,7 +205,10 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     const requested=url.searchParams.get('repo');
     if(!requested)throw new UserError(400,'Repository required.');
     const repository=await resolveRepository(requested,access);
-    return json(200,await readResearchPlanWithOpenPulls(github(repository),repository));
+    // The home repository needs no installation discovery; other repositories retain
+    // the smaller read budget to leave room for access checks.
+    const readLimit=repository.toLowerCase()===config.repository.toLowerCase()?HOME_PLAN_READ_LIMIT:DEFAULT_PLAN_READ_LIMIT;
+    return json(200,await readResearchPlanWithOpenPulls(github(repository),repository,{readLimit}));
   });
   if(request.method==='GET'&&url.pathname==='/api/cloud/status') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Cloud status is owner-only.');

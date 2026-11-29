@@ -1,5 +1,8 @@
 // Fixed manifest path on the selected repository's default branch. Read only.
 export const PLAN_PATH='research-plan.json';
+export const MAX_MANIFEST_PR_REFERENCES=120;
+export const DEFAULT_PLAN_READ_LIMIT=24;
+export const HOME_PLAN_READ_LIMIT=36;
 const safePath=s=>typeof s==='string'&&s.length<=160&&/^[\w.-]+(?:\/[\w.-]+)*\.md$/i.test(s)&&!s.split('/').some(p=>p==='.'||p==='..');
 const clean=(v,n)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
 export function validateResearchManifest(m){
@@ -15,7 +18,7 @@ export function validateResearchManifest(m){
    const progressPrs=Object.hasOwn(i,'progressPrs')?i.progressPrs:[];
    if(!Array.isArray(progressPrs)||progressPrs.length>8||progressPrs.some(n=>!Number.isSafeInteger(n)||n<1||n===i.pr)||new Set(progressPrs).size!==progressPrs.length)throw new Error('Invalid progress PR references');
    for(const n of progressPrs)prs.add(n);
-   if(prs.size>24)throw new Error('Too many PR references');
+   if(prs.size>MAX_MANIFEST_PR_REFERENCES)throw new Error('Too many PR references');
    const dependsOn=Object.hasOwn(i,'dependsOn')?i.dependsOn:null;
    if(Object.hasOwn(i,'dependsOn')&&(!Array.isArray(dependsOn)||dependsOn.length>16||dependsOn.some(id=>!clean(id,100))||new Set(dependsOn).size!==dependsOn.length))throw new Error('Invalid milestone dependencies');
    return {id:i.id,label:i.label,pr:i.pr,progressPrs,dependsOn};
@@ -57,7 +60,8 @@ export function assessResearchDependencies(groups){
  }
  return groups.map(g=>({...g,items:g.items.map(i=>({...i,...assess(i.id)}))}));
 }
-export async function readResearchPlan(client,repository){
+export async function readResearchPlan(client,repository,{readLimit=DEFAULT_PLAN_READ_LIMIT}={}){
+ if(!Number.isSafeInteger(readLimit)||readLimit<1||readLimit>HOME_PLAN_READ_LIMIT)throw new Error('Invalid evidence read budget');
  const {branch,sha}=await client.head();
  let file;
  try{file=await client.api('contents/'+PLAN_PATH+'?ref='+encodeURIComponent(sha));}
@@ -69,17 +73,20 @@ export async function readResearchPlan(client,repository){
   if(bytes.length!==file.size)throw new Error('Size mismatch');
   groups=validateResearchManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
  }catch{return {repository,branch,sha,state:'invalid',groups:[]};}
- const numbers=[...new Set(groups.flatMap(g=>g.items.flatMap(i=>[i.pr,...i.progressPrs])).filter(n=>n!==null))];
+ const items=groups.flatMap(g=>g.items);
+ // Completion mappings take priority; preserve every reference in the manifest.
+ const numbers=[...new Set([...items.map(i=>i.pr),...items.flatMap(i=>i.progressPrs)].filter(n=>n!==null))];
+ const selected=numbers.slice(0,readLimit);
  const evidence=new Map();
  // Bounded exact PR reads, independent of dashboard sample; no title-based inference.
- for(let offset=0;offset<numbers.length;offset+=4)await Promise.all(numbers.slice(offset,offset+4).map(async n=>{
+ for(let offset=0;offset<selected.length;offset+=4)await Promise.all(selected.slice(offset,offset+4).map(async n=>{
   try{
    const p=await client.api('pulls/'+n);
    const scoped=p.number===n&&p.base?.repo?.full_name?.toLowerCase()===repository.toLowerCase()&&p.base.ref===branch;
    evidence.set(n,scoped&&p.merged===true&&p.state==='closed'&&typeof p.merged_at==='string'&&Number.isFinite(Date.parse(p.merged_at))?'merged':scoped&&p.state==='open'?'open':'unverified');
   }catch(e){if(e?.status===401)throw e;evidence.set(n,'unverified');}
  }));
- return {repository,branch,sha,state:'loaded',groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,progressEvidence:i.progressPrs.map(pr=>({pr,state:evidence.get(pr)||'unverified'})),state:i.pr!==null?evidence.get(i.pr)||'unverified':i.progressPrs.some(n=>['open','merged'].includes(evidence.get(n)))?'partial':i.progressPrs.length?'unverified':'unmapped'}))})))};
+ return {repository,branch,sha,state:'loaded',evidenceCoverage:{total:numbers.length,attempted:selected.length,limited:selected.length<numbers.length},groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,progressEvidence:i.progressPrs.map(pr=>({pr,state:evidence.get(pr)||'unverified'})),state:i.pr!==null?evidence.get(i.pr)||'unverified':i.progressPrs.some(n=>['open','merged'].includes(evidence.get(n)))?'partial':i.progressPrs.length?'unverified':'unmapped'}))})))};
 }
 
 // PR authors explicitly declare a milestone on its own line. This is a provisional
@@ -107,8 +114,8 @@ export function attachOpenResearchPulls(plan,pulls){
  return {...plan,livePullsState:'loaded',livePullsLimited:pulls.length>=30,unmatchedOpenPulls:unmatched,
   groups:plan.groups.map(g=>({...g,items:g.items.map(i=>({...i,livePulls:byId.get(i.id)||[]}))}))};
 }
-export async function readResearchPlanWithOpenPulls(client,repository){
- const plan=await readResearchPlan(client,repository);
+export async function readResearchPlanWithOpenPulls(client,repository,options){
+ const plan=await readResearchPlan(client,repository,options);
  if(plan.state!=='loaded')return plan;
  try{
   const pulls=await client.api('pulls?state=open&base='+encodeURIComponent(plan.branch)+'&per_page=30&sort=updated&direction=desc');
