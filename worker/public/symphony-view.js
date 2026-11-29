@@ -29,11 +29,17 @@ export function symphonySessionPreview(duration,agents){
   if(!['1','2','3','4','5','6','7','8','9','10'].includes(agents))return 'Invalid configuration. No live execution.';
   return 'Proposed maximum: '+Number(duration)*Number(agents)+' agent-minutes. No live execution.';
 }
+export function symphonyMergePolicyPreview(policy){
+  if(policy==='manual')return 'Manual approval: operator approves every merge. Local preview only; no merge authority.';
+  if(policy==='autonomous')return 'Autonomous merge (preview): assigned PRs may merge only after green required CI, explicit Codex approval of the current commit, resolved review conversations and all R10 gates. Requires explicit session-scoped authorization and enforced policy. No merge authority or live execution.';
+  return 'Invalid merge policy. No merge authority or live execution.';
+}
 function refreshSessionPreview(){
   $('symphony-session-preview').textContent=symphonySessionPreview($('symphony-duration').value,$('symphony-agents').value);
+  $('symphony-merge-preview').textContent=symphonyMergePolicyPreview($('symphony-merge-policy').value);
 }
 export function resetSymphonySession(){
-  $('symphony-duration').value='15';$('symphony-agents').value='1';refreshSessionPreview();
+  $('symphony-duration').value='15';$('symphony-agents').value='1';$('symphony-merge-policy').value='manual';refreshSessionPreview();
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
@@ -50,6 +56,7 @@ export function initSymphony({repository,isActive}){
   selected=repository;active=isActive;
   $('symphony-duration').onchange=refreshSessionPreview;
   $('symphony-agents').onchange=refreshSessionPreview;
+  $('symphony-merge-policy').onchange=refreshSessionPreview;
   $('symphony-clear').onclick=clearSymphony;
   $('symphony-file').onchange=async()=>{
     const repo=selected();scope.select(repo);const ticket=scope.capture(),file=$('symphony-file').files?.[0];
