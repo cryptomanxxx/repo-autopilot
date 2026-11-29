@@ -31,7 +31,7 @@ export async function probeAgentCI({repository,number,token,fetchImpl=fetch,cloc
   let joined;
   try{
    joined=combined([controller.signal,deadline,...(options.signal?[options.signal]:[])]);
-   const response=await fetchImpl(url,{...options,redirect:'error',signal:joined.signal});
+   const response=await fetchImpl(url,{...options,redirect:'manual',signal:joined.signal});
    entry.status=response.status;entry.paginated=Boolean(response.headers.get('link'));
    // Include body consumption in the tracked operation, not just headers.
    const bytes=response.body===null?null:await response.arrayBuffer();

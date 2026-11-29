@@ -1542,7 +1542,7 @@ test('Symphony live CI probe is owner scoped, CSRF protected and read only',asyn
  const seen=[];
  const fetchImpl=async(url,options)=>{
   seen.push({url,method:options.method});
-  assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+  assert.equal(options.method,'GET');assert.equal(options.redirect,'manual');
   const path=new URL(url).pathname.replace('/repos/'+repo,'');
   if(path==='')return Response.json({full_name:repo,default_branch:'main'});
   if(path==='/pulls/7')return Response.json({number:7,state:'open',draft:false,head:{sha:head,repo:{full_name:repo}},base:{sha:'b'.repeat(40),ref:'main',repo:{full_name:repo}},updated_at:at});
@@ -1607,4 +1607,22 @@ test('Symphony probe retains single-flight lock until failed parallel reads sett
  assert.equal(r.state,'blocked');assert.ok(r.requests.every(x=>x.settled===true));
  assert.ok(r.requests.some(x=>x.resource==='effective-rules'&&x.status===200));
  assert.equal(r.mergeAuthorized,false);
+});
+
+test('Symphony probe uses Workers-compatible redirect mode and never follows redirects',async()=>{
+ const {env}=environment(),auth=await session(env,github({calls:[]}));
+ const seen=[];
+ const fetchImpl=async(url,options)=>{
+  seen.push(url);
+  assert.equal(options.redirect,'manual');
+  assert.equal(options.method,'GET');
+  assert.ok(url.startsWith('https://api.github.com/repos/owner/repo'));
+  return new Response(null,{status:302,headers:{location:'https://example.invalid/credential-trap'}});
+ };
+ const response=await handle(post('/api/symphony/ci-probe',auth,{repository:'owner/repo',number:7}),env,{fetchImpl});
+ const r=await response.json();
+ assert.equal(r.state,'blocked');assert.equal(r.mergeAuthorized,false);
+ assert.equal(seen.length,2);
+ assert.ok(r.requests.every(x=>x.status===302&&x.settled===true));
+ assert.doesNotMatch(JSON.stringify(r),/credential-trap/);
 });

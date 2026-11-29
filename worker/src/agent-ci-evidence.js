@@ -17,7 +17,7 @@ export async function readAgentCI({assignment,token,fetchImpl=fetch,clock=Date.n
   if(!time(start))return bad('invalid-clock');
   const scope={repository:a.repository,pr:a.pr,base:a.base,headSha:a.headSha};
   const get=async path=>{
-   const r=await fetchImpl('https://api.github.com/repos/'+a.repository+'/commits/'+a.headSha+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'repo-autopilot-ci-evidence'},redirect:'error',signal:AbortSignal.timeout(10000)});
+   const r=await fetchImpl('https://api.github.com/repos/'+a.repository+'/commits/'+a.headSha+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'repo-autopilot-ci-evidence'},redirect:'manual',signal:AbortSignal.timeout(10000)});
    if(!r.ok||r.headers.get('link'))throw Error('inaccessible-or-paginated');
    return r.json();
   };

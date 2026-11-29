@@ -17,7 +17,7 @@ async function run(mutate=()=>{},extra={}){
  let calls=0;const counts=new Map();
  const result=await readAgentCI({assignment,token:'synthetic-token',clock:()=>now,fetchImpl:async(url,options)=>{
   calls++;const u=new URL(url),p=u.pathname,n=(counts.get(p)||0)+1;counts.set(p,n);
-  assert.equal(u.origin,'https://api.github.com');assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(new Headers(options.headers).get('authorization'),'Bearer synthetic-token');
+  assert.equal(u.origin,'https://api.github.com');assert.equal(options.method,'GET');assert.equal(options.redirect,'manual');assert.equal(new Headers(options.headers).get('authorization'),'Bearer synthetic-token');
   if(p===checks)assert.equal(u.searchParams.get('filter'),'all');
   const data=fixture(),response=mutate(data,p,n)||{};
   return new Response(JSON.stringify(data[p]),{status:response.status||200,headers:response.headers});
@@ -53,4 +53,9 @@ test('future and missing timestamps, access denial and missing token block',asyn
  for(const patch of [d=>{d[checks].check_runs[0].completed_at='2026-11-29T05:00:00Z';},d=>{d[checks].check_runs[0].started_at=null;},d=>{d[status].statuses[0].updated_at=null;}])assert.equal((await run(patch)).result.state,'unavailable');
  assert.equal((await run((d,p)=>p===status?{status:403}:null)).result.state,'unavailable');
  assert.equal((await run(()=>{},{token:''})).calls,0);
+});
+
+test('manual redirect from exact-head check endpoint blocks evidence',async()=>{
+ const {result:r}=await run((d,p)=>p===checks?{status:302,headers:{location:'https://example.invalid/credential-trap'}}:null);
+ assert.equal(r.state,'unavailable');assert.equal(r.mergeAuthorized,false);
 });
