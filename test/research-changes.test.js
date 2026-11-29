@@ -33,3 +33,10 @@ test('new milestones and changed prerequisites are identified without altering s
  assert.deepEqual(researchChanges(before,after).map(c=>c.kind),['updated','new']);
  assert.equal(JSON.stringify(after),copy);
 });
+
+test('individual prerequisite changes trigger updates even with unchanged aggregate state',()=>{
+ const a={...item,dependencyState:'waiting',dependsOn:['a','b'],waitingFor:['a','b'],unknownDependencies:['x','y']};
+ for(const patch of [{dependsOn:['a','c']},{waitingFor:['b']},{unknownDependencies:['x']}])assert.deepEqual(researchChanges(snap([a]),snap([{...a,...patch}])),[{id:'one',kind:'updated',label:'Evidence updated'}]);
+ assert.deepEqual(researchChanges(snap([a]),snap([{...a,dependsOn:['b','a'],waitingFor:['b','a'],unknownDependencies:['y','x']} ])),[]);
+ assert.equal(researchChanges(snap([{...item,dependsOn:null}]),snap([{...item,dependsOn:[]}]))[0].kind,'updated');
+});
