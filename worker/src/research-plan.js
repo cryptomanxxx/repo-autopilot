@@ -89,12 +89,13 @@ export function attachOpenResearchPulls(plan,pulls){
  const items=plan.groups.flatMap(g=>g.items),known=new Set(items.map(i=>i.id));
  const mapped=new Set(items.flatMap(i=>[i.pr,...(i.progressPrs||[])]));
  const byId=new Map(),seen=new Set();let unmatched=0;
+ const sameRepo=name=>typeof name==='string'&&name.toLowerCase()===plan.repository.toLowerCase();
  for(const p of pulls.slice(0,30)){
   if(!Number.isSafeInteger(p?.number)||p.number<1||seen.has(p.number)||p.state!=='open'||
-    p.base?.repo?.full_name!==plan.repository||p.base.ref!==plan.branch)continue;
+    !sameRepo(p.base?.repo?.full_name)||p.base.ref!==plan.branch)continue;
   seen.add(p.number);
   // Fork PR declarations are not used to associate work with research goals.
-  if(p.head?.repo?.full_name!==plan.repository){unmatched++;continue;}
+  if(!sameRepo(p.head?.repo?.full_name)){unmatched++;continue;}
   if(mapped.has(p.number))continue;
   const lines=typeof p.body==='string'&&p.body.length<=65536?p.body.split(/\r?\n/).filter(l=>l.startsWith('Research-Milestone:')):[];
   const id=lines.length===1?lines[0].slice('Research-Milestone:'.length).trim():null;
@@ -110,7 +111,7 @@ export async function readResearchPlanWithOpenPulls(client,repository){
  const plan=await readResearchPlan(client,repository);
  if(plan.state!=='loaded')return plan;
  try{
-  const pulls=await client.api('pulls?state=open&per_page=30&sort=updated&direction=desc');
+  const pulls=await client.api('pulls?state=open&base='+encodeURIComponent(plan.branch)+'&per_page=30&sort=updated&direction=desc');
   return attachOpenResearchPulls(plan,pulls);
  }catch(e){if(e?.status===401)throw e;return {...plan,livePullsState:'unavailable'};}
 }
