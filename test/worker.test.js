@@ -1626,3 +1626,28 @@ test('Symphony probe uses Workers-compatible redirect mode and never follows red
  assert.ok(r.requests.every(x=>x.status===302&&x.settled===true));
  assert.doesNotMatch(JSON.stringify(r),/credential-trap/);
 });
+
+test('Symphony probe counts unbound and pinned required contexts accurately',async()=>{
+ const {env}=environment(),auth=await session(env,github({calls:[]}));
+ const repo='owner/repo',head='a'.repeat(40),at='2026-10-01T00:00:00Z';
+ const fetchImpl=async(url,options)=>{
+  assert.equal(options.method,'GET');
+  const path=new URL(url).pathname.replace('/repos/'+repo,'');
+  if(path==='')return Response.json({full_name:repo,default_branch:'main'});
+  if(path==='/pulls/7')return Response.json({number:7,state:'open',draft:false,head:{sha:head,repo:{full_name:repo}},base:{sha:'b'.repeat(40),ref:'main',repo:{full_name:repo}},updated_at:at});
+  if(path==='/branches/main/protection')return Response.json({message:'Not found'},{status:404});
+  if(path==='/rules/branches/main')return Response.json([{type:'required_status_checks',ruleset_id:11,ruleset_source:repo,ruleset_source_type:'Repository',parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:'CI'},{context:'test',integration_id:123}]}}]);
+  if(path==='/commits/'+head+'/check-runs'){
+   const runs=[[1,'CI',456,'success'],[2,'CI',789,'failure'],[3,'test',123,'success'],[4,'test',456,'success'],[5,'other',123,'success']].map(([id,name,app,conclusion])=>({id,name,app:{id:app},head_sha:head,status:'completed',conclusion,started_at:at,completed_at:at}));
+   return Response.json({total_count:runs.length,check_runs:runs});
+  }
+  if(path==='/commits/'+head+'/status')return Response.json({sha:head,total_count:0,statuses:[]});
+  throw Error('unexpected resource');
+ };
+ const response=await handle(post('/api/symphony/ci-probe',auth,{repository:repo,number:7}),env,{fetchImpl});
+ assert.equal(response.status,200);
+ const r=await response.json();
+ assert.equal(r.state,'observed');assert.equal(r.checkCount,5);
+ assert.deepEqual(r.requiredChecks,[{context:'CI',appId:null,matchingChecks:2,matchingSuccessfulChecks:1},{context:'test',appId:123,matchingChecks:1,matchingSuccessfulChecks:1}]);
+ assert.equal(r.branchProtectionComplete,false);assert.equal(r.effectiveRulesVerified,false);assert.equal(r.mergeAuthorized,false);
+});
