@@ -22,7 +22,7 @@ export function activityModel(snapshot,repository,now=Date.now()){
   for(const e of p.progress?.events||[]){
    if(!Object.hasOwn(kinds,e.kind)||['opened','merged'].includes(e.kind))continue;
    const sha=typeof e.commit==='string'&&/^[a-f0-9]{7,40}$/i.test(e.commit)?e.commit.slice(0,7):'';
-   add(e.kind,e.at,ref,kinds[e.kind][0],sha,typeof e.url==='string'?e.url:'');
+   add(e.kind,e.at,ref,e.kind==='findings'&&typeof e.label==='string'?e.label.slice(0,100):kinds[e.kind][0],sha);
   }
  }
  for(const w of snapshot.overview.workflows||[]){
