@@ -6,6 +6,7 @@ export function researchPlanModel(repository,snapshot){
 }
 const STATES={merged:'✓ Merged implementation',open:'○ Open PR',unverified:'? PR evidence unavailable',unmapped:'○ No PR mapping'};
 const stateLabel=i=>STATES[i.state]||'Unknown evidence';
+const dependencyLabel=i=>({unknown:'Prerequisites not fully declared',waiting:'Waiting for prerequisite merge evidence','merge-prerequisites-met':'Declared merge prerequisites met'})[i.dependencyState]||'Prerequisites not assessed';
 export function researchGraphLayout(groups){
  // Separate track cards keep every milestone reachable on small screens.
  return groups.map(g=>({title:g.title,items:g.items.map((item,index)=>({id:item.id,column:index%3,row:Math.floor(index/3)}))}));
@@ -98,12 +99,23 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    if(!item){detail.append(el('p','Select a research node to view its full description.','muted'));return;}
    detail.append(el('h4',item.id),el('p',group.title,'muted small'),el('p',stateLabel(item),'rp-status'),el('p',item.label),source(group));
    detail.dataset.state=item.state;
+   detail.append(el('h4','Research prerequisites'),el('p',dependencyLabel(item)),el('p','Merge prerequisites do not establish scientific acceptance, task independence or authorization.','muted small'));
+   if(Array.isArray(item.dependsOn)){
+    const deps=el('ul');
+    for(const id of item.dependsOn){
+     const prior=items.find(i=>i.id===id);
+     deps.append(el('li',id+' — '+(prior?stateLabel(prior):'Unknown evidence')));
+    }
+    if(item.dependsOn.length)detail.append(deps);else detail.append(el('p','No declared prerequisites.'));
+   }
+   if(item.waitingFor?.length)detail.append(el('p','Waiting for: '+item.waitingFor.join(', ')));
+   if(item.unknownDependencies?.length)detail.append(el('p','Undeclared prerequisites: '+item.unknownDependencies.join(', ')));
    if(item.pr!==null)detail.append(link('View PR #'+item.pr,base+'/pull/'+item.pr));
   }
   function makeNode(i){
-   const b=button(i.id,()=>showDetail(i.id));b.className='rp-node';b.dataset.state=i.state;
-   b.setAttribute('aria-label',i.id+' — '+stateLabel(i));b.setAttribute('aria-pressed','false');
-   b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':'○','rp-symbol'));buttons.set(i.id,b);return b;
+   const b=button(i.id,()=>showDetail(i.id));b.className='rp-node';b.dataset.state=i.state;b.dataset.dependency=i.dependencyState||'unknown';
+   b.setAttribute('aria-label',i.id+' — '+stateLabel(i)+' — '+dependencyLabel(i));b.setAttribute('aria-pressed','false');
+   b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));buttons.set(i.id,b);return b;
   }
   if(view.mode==='board'){
    const board=el('div',undefined,'rp-board');
