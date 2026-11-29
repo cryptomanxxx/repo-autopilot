@@ -106,3 +106,6 @@
 .rp-board-column p{margin:4px 0}
 .rp-board-card{width:100%;align-items:flex-start;text-align:left;padding:10px;min-height:76px}
 .rp-board-track{font-size:11px;font-weight:400;overflow-wrap:anywhere}
+
+.rp-dependency-note{font-size:10px;color:#f5c27a;font-weight:600;overflow-wrap:anywhere}
+.rp-detail ul{padding-left:22px}
