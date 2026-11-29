@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {researchPlanModel} from '../worker/public/research-plan.js';
-const repository='cryptomanxxx/repo-autopilot';
-const snapshot={repository,details:[{number:140,state:'merged',mergedAt:'2026-11-29T00:00:00Z'},{number:139,state:'open',ci:'success'}]};
-const items=s=>researchPlanModel(repository,s).flatMap(g=>g.items);
-test('only mapped merged PR with timestamp earns a check',()=>{const m=items(snapshot);assert.equal(m.find(i=>i.pr===140).state,'merged');assert.equal(m.find(i=>i.pr===139).state,'open');assert.equal(m.find(i=>i.pr===138).state,'unverified');assert.ok(m.filter(i=>i.pr===null).every(i=>i.state==='planned'));});
-test('foreign, failed and invalidated snapshots cannot earn checks',()=>{assert.equal(researchPlanModel('other/repo',snapshot),null);for(const patch of [{repository:'other/repo'},{failed:true},{invalidated:true}])assert.ok(items({...snapshot,...patch}).every(i=>i.state!=='merged'));});
-test('missing timestamp or detail failure never earns a check',()=>{for(const patch of [{mergedAt:null},{detailError:'unavailable'},{state:'closed'}])assert.equal(items({...snapshot,details:[{...snapshot.details[0],...patch}]}).find(i=>i.pr===140).state,'unverified');});
+import {validateResearchManifest,readResearchPlan} from '../worker/src/research-plan.js';
+const repository='owner/repo',sha='a'.repeat(40);
+const manifest={version:1,groups:[{title:'Track',source:'docs/plan.md',items:[{id:'one',label:'Reference implementation',pr:100},{id:'two',label:'Future work',pr:null}]}]};
+function client(pull,body=manifest){const bytes=new TextEncoder().encode(JSON.stringify(body));return {head:async()=>({branch:'main',sha}),api:async path=>path.startsWith('contents/')?{type:'file',encoding:'base64',size:bytes.length,content:btoa(String.fromCharCode(...bytes))}:pull};}
+const merged={number:100,base:{ref:'main',repo:{full_name:repository}},merged:true,state:'closed',merged_at:'2026-11-29T00:00:00Z'};
+test('exact historical merged PR on selected default branch is verified',async()=>{const r=await readResearchPlan(client(merged),repository);assert.equal(r.groups[0].items[0].state,'merged');assert.equal(r.groups[0].items[1].state,'unmapped');assert.equal(researchPlanModel('other/repo',r),null);});
+test('wrong branch, repository and unmerged PR cannot earn a check',async()=>{for(const patch of [{base:{ref:'other',repo:{full_name:repository}}},{base:{ref:'main',repo:{full_name:'other/repo'}}},{merged:false},{merged_at:null}])assert.equal((await readResearchPlan(client({...merged,...patch}),repository)).groups[0].items[0].state,'unverified');});
+test('manifest rejects duplicate IDs and unsafe source path',()=>{assert.throws(()=>validateResearchManifest({version:1,groups:[{...manifest.groups[0],source:'../secret.md'}]}));assert.throws(()=>validateResearchManifest({version:1,groups:[{...manifest.groups[0],items:[manifest.groups[0].items[0],manifest.groups[0].items[0]]}]}));});
+test('missing manifest is explicit',async()=>{const c=client(merged);c.api=async()=>{throw Object.assign(new Error('missing'),{status:404});};assert.equal((await readResearchPlan(c,repository)).state,'missing');});

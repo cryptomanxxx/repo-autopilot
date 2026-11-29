@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "title": "RA-CLOUD",
+      "source": "docs/RA-CLOUD.md",
+      "items": [
+        {
+          "id": "RA-CLOUD-1",
+          "label": "Local runtime qualification",
+          "pr": 126
+        },
+        {
+          "id": "RA-CLOUD-2",
+          "label": "Local key evidence",
+          "pr": 135
+        },
+        {
+          "id": "RA-CLOUD-3",
+          "label": "Account cost and quota evidence",
+          "pr": 136
+        },
+        {
+          "id": "RA-CLOUD-4",
+          "label": "Operational budget reference",
+          "pr": 137
+        },
+        {
+          "id": "RA-CLOUD-5",
+          "label": "Durable operational budget",
+          "pr": null
+        },
+        {
+          "id": "RA-CLOUD-6",
+          "label": "Verified cost and IAM",
+          "pr": null
+        },
+        {
+          "id": "RA-CLOUD-7",
+          "label": "Trusted read permit",
+          "pr": null
+        },
+        {
+          "id": "RA-CLOUD-8",
+          "label": "Authenticated OCI observation",
+          "pr": null
+        },
+        {
+          "id": "RA-CLOUD-9",
+          "label": "Controlled provisioning",
+          "pr": null
+        },
+        {
+          "id": "RA-CLOUD-10",
+          "label": "Automatic retry activation",
+          "pr": null
+        }
+      ]
+    },
+    {
+      "title": "RA-SYMPHONY",
+      "source": "docs/RA-SYMPHONY.md",
+      "items": [
+        {
+          "id": "RA-SYMPHONY-1",
+          "label": "Session configuration preview",
+          "pr": 138
+        },
+        {
+          "id": "RA-SYMPHONY-2",
+          "label": "Deadline and concurrency reference",
+          "pr": 139
+        },
+        {
+          "id": "RA-SYMPHONY-3",
+          "label": "Adaptive preview and benchmark roadmap",
+          "pr": 140
+        },
+        {
+          "id": "RA-SYMPHONY-4",
+          "label": "Durable session journal",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-5",
+          "label": "Adaptive scaling algorithm",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-6",
+          "label": "Benchmark schema and archive",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-7",
+          "label": "Task allocation and isolation",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-8",
+          "label": "Token and monetary budget",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-9",
+          "label": "Authenticated orchestration and cancellation",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-10",
+          "label": "Parallel agent execution",
+          "pr": null
+        },
+        {
+          "id": "RA-SYMPHONY-11",
+          "label": "Experimental optimization",
+          "pr": null
+        }
+      ]
+    },
+    {
+      "title": "RA-RESEARCH-PLAN",
+      "source": "docs/RA-RESEARCH-PLAN.md",
+      "items": [
+        {
+          "id": "RA-RESEARCH-PLAN-1",
+          "label": "Milestone tracking preview",
+          "pr": 141
+        },
+        {
+          "id": "RA-RESEARCH-PLAN-2",
+          "label": "Dynamic repository manifests and exact PR evidence",
+          "pr": null
+        },
+        {
+          "id": "RA-RESEARCH-PLAN-3",
+          "label": "Complete acceptance mappings and research validation",
+          "pr": null
+        }
+      ]
+    }
+  ]
+}
