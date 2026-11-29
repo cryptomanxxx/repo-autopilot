@@ -20,17 +20,17 @@ export function symphonyJournalStatus(s){
  return {state:closed?(count?'draining':'closed'):'open',active:count,revision:s.revision,deadline:s.deadline,dispatchAuthorized:false,liveVerified:false,costVerified:false};
 }
 export function symphonyTransition(s,e,now){
- if(!s||!e||e.repository!==s.repository||e.sessionId!==s.sessionId||e.planSha!==s.planSha||e.revision!==s.revision||!['tick','stop','reserve','observe'].includes(e.type))fail();
+ if(!s||s.revision>=2048||!e||e.repository!==s.repository||e.sessionId!==s.sessionId||e.planSha!==s.planSha||e.revision!==s.revision||!['tick','stop','reserve','observe'].includes(e.type))fail();
  if(!time(now)||now<s.updatedAt){
   // Persist the fault without lowering the last trusted timestamp.
   return s.clockFault?s:{...s,revision:s.revision+1,clockFault:true,stopRequested:true};
  }
  const n={...s,revision:s.revision+1,updatedAt:now};
- if(e.type==='tick')return n;
+ if(e.type==='tick')return now===s.updatedAt?s:n;
  if(e.type==='stop')return {...n,stopRequested:true};
  if(s.clockFault)fail();
  if(e.type==='reserve'){
-  if(s.stopRequested||now>=s.deadline||!id(e.agentId)||!s.milestoneIds.includes(e.milestoneId)||
+  if(s.revision>=1000||s.stopRequested||now>=s.deadline||!id(e.agentId)||!s.milestoneIds.includes(e.milestoneId)||
    s.agents.some(a=>a.agentId===e.agentId)||s.agents.filter(active).length>=s.maxAgents||s.agents.length>=1000)fail();
   // Do not allow simultaneous reference reservations for the same milestone.
   if(s.agents.some(a=>active(a)&&a.milestoneId===e.milestoneId))fail();
