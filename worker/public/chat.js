@@ -1,10 +1,10 @@
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
-import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=scope-113';
+import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=research-plan-141';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession} from './symphony-view.js?v=adaptive-140';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
-import {initResearchTabs} from './research-tabs.js?v=cloud-114';
+import {initResearchTabs} from './research-tabs.js?v=research-plan-141';
 import {updateRepositoryLink} from './repository-link.js';
 const state={agent:'',agents:[],agentId:null,models:{},modelId:'',csrf:'',conversation:null,image:null,busy:false,previewUrl:null,imageSelection:0,preparing:false,tab:null,repository:'',home:'',login:'',model:'',deployed:null,conversationRequest:0};
 const $=id=>document.getElementById(id);
@@ -465,7 +465,7 @@ try {
     }
     fillRepos(repositories);
     $('logout').hidden=false;$('tabs').hidden=false;$('repo-bar').hidden=false;
-    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else resetSymphonySession();if(next==='safety')refreshSafety();}});
+    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else resetSymphonySession();if(next==='safety')refreshSafety();if(next==='plan')showResearch();}});
     initCloudSimulation({repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initCloudStatus({api,repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initSymphony({repository:()=>state.repository,isActive:()=>state.tab==='research'});
