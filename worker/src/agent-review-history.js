@@ -21,7 +21,11 @@ function validatedSummary(body,start){
  if(lines.shift()!=='<!-- codex-pull-request-review-summary -->'||!lines.length)return false;
  return lines.every(line=>{
   const m=/^\| Code Review \| `[a-f0-9]{7,40}` \| (?:Completed|Running|Queued|In progress) \| <time datetime="([^"]+)">time<\/time> \|$/.exec(line);
-  return !!m&&validDate(m[1],start);
+  // Established connector layout, as recorded in test/codex.test.js.
+  // Validate every field, including the request column; no arbitrary prose.
+  const connector=/^\| 📝 \*\*Code Review\*\* \| ✅ \*\*Completed\*\* <relative-time datetime="([^"]+)">time<\/relative-time> \| `[a-f0-9]{7,40}` \| Manual request \|$/.exec(line);
+  const match=m||connector;
+  return !!match&&validDate(match[1],start);
  });
 }
 export async function readAgentReviewHistory({assignment,token,fetchImpl=fetch,clock=Date.now}={}){
