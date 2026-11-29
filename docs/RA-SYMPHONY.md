@@ -88,3 +88,7 @@ Home repository only, existing owner GitHub App session and same-origin CSRF-pro
 #### PR #171 review and CI remediation
 
 CI job 141306395904 reported exactly five Symphony view test failures caused by missing diagnostic DOM fixture elements. Worker build also failed at npm test, skipping deploy. Correct the overescaped numeric PR regex (P1), extend the existing DOM and markup fixtures with all four probe IDs (P2), and add two handler regression tests for numeric/invalid inputs, repository scope, duplicate clicks and stale results after clear. No tests removed or weakened. Local execution not yet verified; fresh CI/Codex required.
+
+#### PR #171 additional P2 remediation
+
+Track all transport operations through response body consumption; cancel remaining reads and await their settlement before returning the diagnostic and releasing the route lock. Disallow new reads after cancellation. Snapshot sanitized request metadata only after draining. Regression test holds a delayed rules response after a parallel protection failure, verifies a concurrent diagnostic receives 429 with no extra reads, and confirms settled metadata. Cancellation depends on the underlying transport honoring its abort signal; the existing lock lease remains bounded. Fresh CI/Codex verification pending.
