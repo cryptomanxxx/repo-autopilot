@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SymphonySessionReference} from '../worker/src/symphony-session.js';
+const scope={repository:'owner/repo',sessionId:'session-1'};
+function fixture(overrides={}){let now=1000;const model=new SymphonySessionReference({...scope,durationMinutes:15,maxAgents:2,clockNow:()=>now,...overrides});return {model,setTime:v=>{now=v;}};}
+const agent=id=>({...scope,agentId:id});
+test('strict session options and safe clock',()=>{for(const opts of [{durationMinutes:16},{durationMinutes:'15'},{maxAgents:11},{maxAgents:0},{clockNow:()=>NaN},{repository:'invalid'}])assert.throws(()=>fixture(opts));});
+test('concurrency and duplicate fencing, terminal completion releases slot',()=>{const {model:m}=fixture();assert.equal(m.reserve(agent('a')).state,'reference_reserved');assert.equal(m.reserve(agent('a')).reason,'duplicate_agent');assert.equal(m.reserve(agent('b')).state,'reference_reserved');assert.equal(m.reserve(agent('c')).reason,'concurrency_limit');assert.equal(m.complete(agent('a')).state,'reference_completed');assert.equal(m.reserve(agent('a')).reason,'duplicate_agent');assert.equal(m.reserve(agent('c')).state,'reference_reserved');assert.equal(m.status().active,2);});
+test('deadline is exclusive and outstanding work remains draining',()=>{const {model:m,setTime}=fixture();m.reserve(agent('a'));setTime(901000);assert.equal(m.reserve(agent('b')).reason,'session_closed');assert.equal(m.status().state,'draining');m.complete(agent('a'));assert.equal(m.status().state,'closed');});
+test('stop closes admission without claiming remote termination',()=>{const {model:m}=fixture();m.reserve(agent('a'));assert.equal(m.stop(scope).state,'reference_stop_requested');assert.equal(m.status().active,1);assert.equal(m.reserve(agent('b')).reason,'session_closed');});
+test('scope mismatch cannot reserve, complete or stop',()=>{const {model:m}=fixture();m.reserve(agent('a'));const foreign={...agent('a'),repository:'other/repo'};for(const op of ['reserve','complete','stop'])assert.equal(m[op](foreign).state,'blocked');assert.equal(m.status().active,1);assert.equal(m.status().state,'open');});
+test('clock rollback fails closed and never grants dispatch or cost authority',()=>{const {model:m,setTime}=fixture();setTime(2000);assert.equal(m.reserve(agent('a')).dispatchAuthorized,false);setTime(1500);assert.equal(m.reserve(agent('b')).reason,'clock');setTime(3000);assert.equal(m.reserve(agent('b')).reason,'session_closed');assert.equal(m.status().costVerified,false);});
