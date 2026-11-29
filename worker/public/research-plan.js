@@ -1,4 +1,4 @@
-import {mountResearchNetwork} from './research-network.js?v=144';
+import {mountResearchNetwork} from './research-network.js?v=150';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
  if(snapshot?.repository!==repository||snapshot.state!=='loaded'||!Array.isArray(snapshot.groups))return null;
@@ -88,7 +88,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    }
    return;
   }
-  panel.append(el('p',view.mode==='board'?'Read-only evidence status, not a workflow queue or scientific acceptance decision. Select a milestone to inspect its evidence.':'Select a milestone to inspect its evidence. Connections show track membership, not research dependencies.','muted small'));
+  panel.append(el('p',view.mode==='board'?'Read-only evidence status, not a workflow queue or scientific acceptance decision. Select a milestone to inspect its evidence.':view.mode==='network'?'Select a milestone to inspect its evidence. Dashed arrows show explicit prerequisites; solid lines show membership.':'Select a milestone to inspect its evidence. Connections show track membership, not research dependencies.','muted small'));
   const detail=el('section',undefined,'rp-detail');detail.setAttribute('aria-label','Selected milestone');
   const buttons=new Map();
   function showDetail(id){
@@ -135,7 +135,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
    panel.append(board,detail);showDetail(view.selected);return;
   }
   if(view.mode==='network'){
-   mountResearchNetwork({host:panel,groups:visible,repository,makeNode,el,button});
+   mountResearchNetwork({host:panel,groups:visible,allGroups:model,repository,makeNode,el,button});
    panel.append(detail);showDetail(view.selected);return;
   }
   const root=el('div',repository,'rp-root');panel.append(root);
