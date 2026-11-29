@@ -69,12 +69,15 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  const highlight=button('Highlight latest changes',()=>{
   if(!view.latest.length)return;
   view.until=Date.now()+HIGHLIGHT_MS;
-  renderMode();
+  clearMarks();
+  for(const [id,node] of highlightNodes)applyMark(node,id);
+  updateSummary();
  });
  container.append(updates,highlight);
- const marked=[];
- function mark(node,i){
-  const change=view.latest.find(c=>c.id===i.id);
+ const marked=[],highlightNodes=new Map();
+ function mark(node,i){highlightNodes.set(i.id,node);applyMark(node,i.id);}
+ function applyMark(node,id){
+  const change=view.latest.find(c=>c.id===id);
   if(!change||Date.now()>=view.until)return;
   node.dataset.change=change.kind;
   const badge=el('span',change.kind==='open'?'NEW PR':change.kind==='merged'?'MERGED':change.kind==='new'?'NEW':'UPDATED','rp-change-label');
@@ -121,7 +124,7 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  container.append(overview,controls,filters,matches,panel);
  function switchMode(mode){view.mode=mode;renderMode();}
  function renderMode(){
-  clearMarks();
+  clearMarks();highlightNodes.clear();
   graphButton.setAttribute('aria-pressed',String(view.mode==='graph'));networkButton.setAttribute('aria-pressed',String(view.mode==='network'));listButton.setAttribute('aria-pressed',String(view.mode==='list'));boardButton.setAttribute('aria-pressed',String(view.mode==='board'));
   panel.replaceChildren();
   const visible=filterResearchGroups(model,view);
