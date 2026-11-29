@@ -172,3 +172,32 @@ test('dependency inspector retains prerequisite evidence when filtered out of th
   assert.ok(descendants(container).some(n=>n.textContent==='one — ✓ Merged implementation'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('network dependency overlay uses only declared directed links and counts filtered endpoints',async()=>{
+ const {networkDependencyEdges,networkLayout,dependencyRoute}=await import('../worker/public/research-network.js');
+ const groups=[{title:'A',items:[{id:'one',state:'merged',dependsOn:[]},{id:'two',state:'unmapped',dependsOn:['one']}]},{title:'B',items:[{id:'three',state:'unmapped',dependsOn:['two']},{id:'four',state:'unmapped',dependsOn:null}]}];
+ assert.deepEqual(networkDependencyEdges(groups),{edges:[{from:'one',to:'two',state:'merged'},{from:'two',to:'three',state:'pending'}],hidden:0});
+ assert.deepEqual(networkDependencyEdges([groups[1]],groups),{edges:[],hidden:1});
+ assert.deepEqual(networkDependencyEdges([{...groups[0],items:[groups[0].items[0]]}],groups),{edges:[],hidden:1});
+ const layout=networkLayout(groups),positions=new Map(layout.nodes.filter(n=>n.kind==='milestone').map(n=>[n.id,n]));
+ const r=dependencyRoute(positions.get('one'),positions.get('two'));
+ assert.equal(r.tx,positions.get('two').x+108);assert.equal(r.ty,positions.get('two').y);assert.ok(r.d.endsWith('V'+r.ty));
+});
+test('network renders and toggles prerequisite arrows and reports hidden links after filtering',async()=>{
+ const original=globalThis.document;
+ function node(tag){const n=fakeNode(tag);n.style={};n.scrollLeft=0;n.scrollTop=0;n.getAttribute=k=>n.attrs[k];n.classList={add(c){n.className=(n.className||'')+' '+c;}};return n;}
+ globalThis.document={createElement:node,createElementNS:(_ns,tag)=>node(tag)};
+ try{
+  const snapshot=await readResearchPlan(client(merged,dependencyManifest({dependsOn:[]},{dependsOn:['one']})),repository),container=node('div'),status=node('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  descendants(container).find(n=>n.tag==='button'&&n.textContent==='Network').onclick();
+  const edge=descendants(container).find(n=>n.attrs.class==='rp-dependency-edge');
+  assert.equal(edge.attrs['data-from'],'one');assert.equal(edge.attrs['data-to'],'two');assert.equal(edge.attrs['data-state'],'merged');
+  const toggle=descendants(container).find(n=>n.textContent==='Hide dependencies');
+  toggle.onclick();assert.equal(descendants(container).find(n=>n.attrs.class==='rp-dependency-overlay').attrs.display,'none');
+  toggle.onclick();assert.equal(toggle.attrs['aria-pressed'],'true');
+  const search=descendants(container).find(n=>n.type==='search');search.value='Second';search.oninput();
+  assert.ok(!descendants(container).some(n=>n.attrs.class==='rp-dependency-edge'));
+  assert.ok(descendants(container).some(n=>n.textContent.includes('1 additional links touch hidden milestones')));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
