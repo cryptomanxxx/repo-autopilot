@@ -88,3 +88,8 @@
 .rp-network-position{position:absolute;box-sizing:border-box}
 .rp-network-heading{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;background:#172b48;border:1px solid #81aaff;border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;overflow:auto}
 .rp-network-position.rp-node{overflow:auto;min-height:0}
+
+.rp-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;align-items:end;margin:12px 0}
+.rp-filters label{display:grid;gap:6px;min-width:0;font-size:13px}
+.rp-filters input,.rp-filters select{box-sizing:border-box;width:100%;min-height:44px;background:#0b1220;color:inherit;border:1px solid #435975;border-radius:8px;padding:8px;font:inherit}
+.rp-filters button{min-height:44px}
