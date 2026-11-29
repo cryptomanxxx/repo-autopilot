@@ -143,3 +143,13 @@
 
 #research-panel-plan .rp-node-card[data-live=true],#research-panel-plan .rp-board-card[data-live=true]{border:2px solid #a78bfa}
 #research-panel-plan .rp-node-card .rp-live-pr{background:#30234d;color:#e9ddff;flex-shrink:0}
+
+/* Short, non-flashing change signal; static label remains for reduced motion. */
+#research-panel-plan [data-change]{--rp-change:#fbbf24;outline:2px solid var(--rp-change);outline-offset:-2px;animation:rp-change-pulse 1.5s ease-in-out 3}
+#research-panel-plan [data-change=open]{--rp-change:#c4b5fd}
+#research-panel-plan [data-change=merged]{--rp-change:#86efac}
+#research-panel-plan .rp-change-label{display:block;flex-shrink:0;align-self:stretch;text-align:center;padding:4px 6px;font-size:11px;font-weight:800;line-height:18px;background:#1e293b;color:#fff;border-top:1px solid var(--rp-change);overflow-wrap:anywhere}
+#research-panel-plan .rp-update-summary{color:#e2e8f0;font-size:13px;overflow-wrap:anywhere}
+@keyframes rp-change-pulse{0%,100%{box-shadow:inset 0 0 0 2px var(--rp-change)}50%{box-shadow:inset 0 0 22px 3px var(--rp-change)}}
+@media(prefers-reduced-motion:reduce){#research-panel-plan [data-change]{animation:none}}
+#research-panel-plan .rp-node-card[data-state=partial] .rp-progress-pr{color:#e0eaff}
