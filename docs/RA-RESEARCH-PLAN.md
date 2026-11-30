@@ -280,3 +280,8 @@ PR #197 merged after CI and Codex approval; disk-backed synthetic recovery regre
 ## RA-GRAPH — Inline progress history usability correction
 
 Operator screenshot after #198 showed the compact card and #195–197 links, but the history button opened a distant inspector without visible feedback at the clicked location. Replace it with an inline toggle, bounded scrollable history, accessible expanded state and descending PR-number ordering (creation order proxy, not merge timestamp). Preserve expansion on same-repository refresh, keep the full inspector, and register merged #198 as partial progress. No extra GitHub reads, resources or completion authority. CI and production UI verification pending.
+
+
+## RA-GRAPH-06E2 — Server-side recovery binding
+
+PR #199 merged and registered as partial graph progress. Require explicit expectedRunId (32 lowercase hex characters) for read and finish across UI, owner-only home-repository API, Durable Object RPC and isolated diagnostic storage. Record must omit the ID; server generates it. Reject mismatches before journal construction or phase mutation; retain existing single-flight lock and transaction checks. Tests cover missing/malformed/wrong IDs, stale IDs after a new run, successful read/finish and disk-backed process replacement. Old clients must reload; interrupted slots are not automatically deleted. No live authority, new resources or production restart. CI and production qualification pending. Next: safe interrupted-state inspection and recovery.

@@ -21,7 +21,7 @@ export class ChatStore extends DurableObject {
   async alarm() {this.logic.purgeSessions();await this.scheduleSessionPurge();}
   readSymphonyReference(){return readSymphonyReference(this.ctx.storage.sql);}
   observationStorageDiagnostic(){return storageDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
-  observationCrossRequestDiagnostic(phase){return crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase);}
+  observationCrossRequestDiagnostic(phase,expectedRunId){return crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId);}
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
   takeSessionGithub(hash) {return this.logic.takeSessionGithub(hash);}

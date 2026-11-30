@@ -122,7 +122,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     const current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
     crossBusy=true;crossButtons();message.textContent='Running phase '+(i+1)+' of 3…';
     try{
-      const r=await api('/api/symphony/cross-request-diagnostic',{repository:repo,phase},45000);
+      const r=await api('/api/symphony/cross-request-diagnostic',{repository:repo,phase,...(i===0?{}:{expectedRunId:expectedRun})},45000);
       if(!current())return;
       if(!r||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid diagnostic result');
       if(r.state==='blocked')throw Error('Blocked diagnostic');

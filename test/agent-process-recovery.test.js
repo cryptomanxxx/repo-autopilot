@@ -10,7 +10,7 @@ const moduleUrl=new URL('../worker/src/agent-cross-request-diagnostic.js',import
 const childSource=`
 import {DatabaseSync} from 'node:sqlite';
 import {crossRequestDiagnostic} from ${JSON.stringify(moduleUrl)};
-const [path,phase]=process.argv.slice(1);
+const [path,phase,expectedRunId]=process.argv.slice(1);
 const db=new DatabaseSync(path);
 try {
  const result=await crossRequestDiagnostic({
@@ -19,7 +19,7 @@ try {
   db.exec('BEGIN IMMEDIATE');
   try{const r=fn();db.exec('COMMIT');return r;}
   catch(e){db.exec('ROLLBACK');throw e;}
- },phase);
+ },phase,expectedRunId);
  console.log(JSON.stringify(result));
 } finally {db.close();}
 `;
@@ -28,8 +28,8 @@ test('synthetic diagnostic recovers durable state across independent Node proces
  const dir=mkdtempSync(join(tmpdir(),'ra-recovery-'));
  const path=join(dir,'journal.sqlite');
  const inspect=fn=>{const db=new DatabaseSync(path);try{return fn(db);}finally{db.close();}};
- const invoke=phase=>{
-  const child=spawnSync(process.execPath,['--input-type=module','-e',childSource,path,phase],{encoding:'utf8',timeout:15000});
+ const invoke=(phase,expectedRunId)=>{
+  const child=spawnSync(process.execPath,['--input-type=module','-e',childSource,path,phase,...(expectedRunId===undefined?[]:[expectedRunId])],{encoding:'utf8',timeout:15000});
   assert.ifError(child.error);
   assert.equal(child.status,0,child.stderr);
   const result=JSON.parse(child.stdout);
@@ -45,11 +45,13 @@ test('synthetic diagnostic recovers durable state across independent Node proces
   assert.match(first.runId,/^[a-f0-9]{32}$/);
   assert.equal(invoke('record').state,'blocked');
   assert.equal(invoke('finish').state,'blocked');
-  const second=invoke('read');
+  assert.equal(invoke('read','0'.repeat(32)).state,'blocked');
+  const second=invoke('read',first.runId);
   assert.equal(second.state,'read-reference');
   assert.equal(second.runId,first.runId);
   assert.equal(second.readBack,true);
-  const third=invoke('finish');
+  assert.equal(invoke('finish','0'.repeat(32)).state,'blocked');
+  const third=invoke('finish',first.runId);
   assert.equal(third.state,'reference-passed');
   assert.equal(third.runId,first.runId);
   assert.equal(third.replayRejected,true);
