@@ -9,10 +9,10 @@ export function researchPlanModel(repository,snapshot){
 }
 const STATES={merged:'✓ Merged implementation',open:'○ Open PR',unverified:'? PR evidence unavailable',unmapped:'○ No PR assigned',partial:'◐ Partial implementation evidence'};
 const stateLabel=i=>i.state==='unmapped'&&i.dependencyState==='waiting'?'Awaiting prerequisites':STATES[i.state]||'Unknown evidence';
-const progressRefs=i=>i.progressEvidence||[];
-const liveRefs=i=>i.livePulls||[];
+const progressRefs=i=>[...(i.progressEvidence||[])].sort((a,b)=>b.pr-a.pr);
+const liveRefs=i=>[...(i.livePulls||[])].sort((a,b)=>b.pr-a.pr);
 // Keep large cards compact; the milestone inspector retains every historical link.
-const compactProgress=i=>progressRefs(i).length>4?progressRefs(i).slice(-3):progressRefs(i);
+const compactProgress=i=>progressRefs(i).length>4?progressRefs(i).slice(0,3):progressRefs(i);
 const evidenceLabel=p=>({merged:'Merged',open:'Open',unverified:'Unverified'})[p.state]||'Unverified';
 const dependencyLabel=i=>({unknown:'Prerequisites not fully declared',waiting:'Waiting for prerequisite merge evidence','merge-prerequisites-met':'Declared merge prerequisites met'})[i.dependencyState]||'Prerequisites not assessed';
 export function researchGraphLayout(groups){
@@ -38,7 +38,7 @@ const views=new WeakMap();
 export function resetResearchPlanView(container){const old=views.get(container);old?.clearHighlights?.();views.delete(container);}
 export function renderResearchPlan({repository,snapshot,container,status,intermediate=false}){
  let view=views.get(container);
- if(!view||view.repository!==repository){view?.clearHighlights?.();view={repository,mode:'graph',selected:null,snapshot:null,query:'',track:'',state:'',latest:[],until:0,timer:null,clearHighlights:null};views.set(container,view);}
+ if(!view||view.repository!==repository){view?.clearHighlights?.();view={repository,mode:'graph',selected:null,snapshot:null,query:'',track:'',state:'',expandedProgress:new Set(),latest:[],until:0,timer:null,clearHighlights:null};views.set(container,view);}
  // Loading feedback is rendered separately; preserve the last committed graph.
  if(intermediate&&view.snapshot?.state==='loaded')return;
  if(view.snapshot===snapshot&&snapshot?.state==='loaded')return;
@@ -201,12 +201,27 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;card.dataset.live=String(liveRefs(i).length>0);
    card.append(makeNode(i));
    if(Number.isSafeInteger(i.pr)&&i.pr>0){const a=link('PR #'+i.pr,base+'/pull/'+i.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+i.pr+' for '+i.id+' on GitHub (new tab)');card.append(a);}
-   const shown=compactProgress(i);
-   for(const p of shown){
+   const all=progressRefs(i),shown=compactProgress(i);
+   const progressLink=p=>{
     const a=link('PR #'+p.pr+' · '+evidenceLabel(p),base+'/pull/'+p.pr);a.className='rp-node-pr rp-progress-pr';
-    a.setAttribute('aria-label','Open progress PR #'+p.pr+' for '+i.id+' ('+evidenceLabel(p)+')');card.append(a);
-   }
-   if(shown.length<progressRefs(i).length){const more=button('View all '+progressRefs(i).length+' progress PRs',()=>showDetail(i.id));more.className='rp-node-pr';card.append(more);}
+    a.setAttribute('aria-label','Open progress PR #'+p.pr+' for '+i.id+' ('+evidenceLabel(p)+')');return a;
+   };
+   if(shown.length<all.length){
+    const history=el('div',undefined,'rp-progress-history');
+    const more=button('View all '+all.length+' progress PRs',()=>{
+     const expanded=!view.expandedProgress.has(i.id);
+     if(expanded)view.expandedProgress.add(i.id);else view.expandedProgress.delete(i.id);
+     history.replaceChildren(...(expanded?all:shown).map(progressLink));
+     history.dataset.expanded=String(expanded);
+     more.setAttribute('aria-expanded',String(expanded));
+     more.textContent=expanded?'Show latest 3 PRs':'View all '+all.length+' progress PRs';
+    });
+    more.className='rp-node-pr rp-progress-toggle';more.setAttribute('aria-expanded','false');
+    const expanded=view.expandedProgress.has(i.id);
+    history.append(...(expanded?all:shown).map(progressLink));history.dataset.expanded=String(expanded);
+    more.setAttribute('aria-expanded',String(expanded));if(expanded)more.textContent='Show latest 3 PRs';
+    card.append(more,history);
+   }else for(const p of shown)card.append(progressLink(p));
    for(const p of liveRefs(i)){const a=link('PR #'+p.pr+' · Open (declared)',base+'/pull/'+p.pr);a.className='rp-node-pr rp-live-pr';card.append(a);}
    if(i.pr===null&&!progressRefs(i).length&&!liveRefs(i).length)card.append(el('span',i.dependencyState==='waiting'?'Awaiting prerequisites':'No PR assigned','rp-node-no-pr'));
    mark(card,i);return card;
