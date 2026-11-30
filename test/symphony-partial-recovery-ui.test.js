@@ -83,3 +83,39 @@ test('controlled partial setup requires fresh empty inspection and explicit conf
   repo='other/repo';const count=calls.length;await n('prepare').onclick();assert.equal(calls.length,count);
  }finally{clearSymphonyProbe();if(old===undefined)delete globalThis.document;else globalThis.document=old;}
 });
+
+test('instance evidence is correlated by run and never infers a physical restart',async()=>{
+ const nodes=new Map();
+ const make=()=>({textContent:'',hidden:false,disabled:false,checked:false,value:'',append(){},replaceChildren(){}});
+ const node=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id);};
+ const old=globalThis.document;globalThis.document={getElementById:node,createElement:make};
+ const n=id=>node('symphony-cross-'+id),id='a'.repeat(32),a='1'.repeat(32),b='2'.repeat(32);
+ const flags={synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+ let reply={state:'empty',instanceId:a,...flags};
+ try{
+  initSymphony({repository:()=> 'owner/repo',home:()=> 'owner/repo',isActive:()=>true,api:async()=>reply});
+  assert.match(n('instance').textContent,/No instance evidence/);
+  await n('inspect').onclick();
+  assert.match(n('instance').textContent,new RegExp(a));
+  assert.equal(JSON.parse(n('result').textContent).at(-1).instanceId,a);
+  n('setup-confirm').checked=true;n('setup-confirm').onchange();
+  reply={state:'partial-prepared',runId:id,instanceId:a,...flags};await n('prepare').onclick();
+  reply={state:'incomplete',runId:id,recoveryCandidate:true,instanceId:a,...flags};await n('inspect').onclick();
+  assert.match(n('instance').textContent,/Same instance marker/);
+  n('confirm').checked=true;n('confirm').onchange();
+  reply={state:'recovered-reference',runId:id,instanceId:b,...flags};await n('recover').onclick();
+  assert.match(n('instance').textContent,/Different instance markers observed for this run ID/);
+  assert.match(n('instance').textContent,/physical restart and cause not verified/);
+  assert.equal(JSON.parse(n('result').textContent).at(-1).instanceId,b);
+  reply={state:'read-reference',runId:id,readBack:true,instanceId:'invalid',...flags};await n('read').onclick();
+  assert.equal(n('finish').disabled,true);
+  assert.equal(JSON.parse(n('result').textContent).at(-1).phase,'recover');
+  reply={state:'occupied',runId:id,phase:'recorded',...flags};await n('inspect').onclick();
+  assert.match(n('instance').textContent,/unavailable.*no continuity inference/);
+  reply={state:'read-reference',runId:id,readBack:true,instanceId:b,...flags};await n('read').onclick();
+  reply={state:'reference-passed',runId:id,replayRejected:true,cleanup:true,instanceId:b,...flags};await n('finish').onclick();
+  reply={state:'empty',instanceId:a,...flags};await n('inspect').onclick();
+  assert.doesNotMatch(n('instance').textContent,/Different instance markers observed for this run ID/);
+  clearSymphonyProbe();assert.match(n('instance').textContent,/No instance evidence/);
+ }finally{clearSymphonyProbe();if(old===undefined)delete globalThis.document;else globalThis.document=old;}
+});
