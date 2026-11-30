@@ -1,3 +1,4 @@
+import {evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
 import {mountResearchNetwork} from './research-network.js?v=158';
 import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=158';
 // Repository-specific read-only projection; no agent actions.
@@ -32,9 +33,11 @@ export function researchBoardColumns(groups){
 }
 const views=new WeakMap();
 export function resetResearchPlanView(container){const old=views.get(container);old?.clearHighlights?.();views.delete(container);}
-export function renderResearchPlan({repository,snapshot,container,status}){
+export function renderResearchPlan({repository,snapshot,container,status,intermediate=false}){
  let view=views.get(container);
  if(!view||view.repository!==repository){view?.clearHighlights?.();view={repository,mode:'graph',selected:null,snapshot:null,query:'',track:'',state:'',latest:[],until:0,timer:null,clearHighlights:null};views.set(container,view);}
+ // Loading feedback is rendered separately; preserve the last committed graph.
+ if(intermediate&&view.snapshot?.state==='loaded')return;
  if(view.snapshot===snapshot&&snapshot?.state==='loaded')return;
  const changes=researchChanges(view.snapshot,snapshot);
  view.clearHighlights?.();
@@ -48,6 +51,8 @@ export function renderResearchPlan({repository,snapshot,container,status}){
  const items=model.flatMap(g=>g.items);
  const merged=items.filter(i=>i.state==='merged').length;
  status.textContent=merged+' of '+items.length+' milestones have verified merge evidence. Unmapped is not proof of incompletion. Revision: '+snapshot.sha.slice(0,12);
+ const coverage=evidenceCoverageLabel(snapshot);
+ if(coverage)status.textContent+=' · '+coverage;
  if(snapshot.evidenceCoverage?.limited===true)status.textContent+=' · Evidence read limit: '+snapshot.evidenceCoverage.attempted+' of '+snapshot.evidenceCoverage.total+' PR references checked; remaining references are unverified.';
  const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
  const base='https://github.com/'+repository;

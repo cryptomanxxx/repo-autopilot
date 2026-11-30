@@ -449,3 +449,57 @@ test('browser accumulation retains first-page merges and recomputes cross-page d
  for(const patch of [{sha:'b'.repeat(40)},{repository:'other/repo'},{branch:'other'},{evidencePage:{...page.evidencePage,offset:0}},{evidencePage:{...page.evidencePage,entries:page.evidencePage.entries.slice(1)}}])assert.throws(()=>accumulateEvidence(first,{...page,...patch}));
  assert.throws(()=>accumulateEvidence(all,page));
 });
+
+test('automatic traversal is sequential, bounded and exposes final attempted coverage',async()=>{
+ const {collectEvidencePages,evidenceCoverageLabel}=await import('../worker/public/research-evidence-pages.js');
+ const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:120},(_,i)=>({id:String(i),label:'Work',pr:i+1}))}]};
+ const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6)),merged:Number(path.slice(6))!==120}:api(path);
+ const seen=[],offsets=[];
+ const readPage=async prev=>{const offset=prev?.evidencePage.nextOffset||0;offsets.push(offset);return readResearchPlan(c,repository,{readLimit:24,offset,expectedSha:offset?sha:null});};
+ const result=await collectEvidencePages({shouldContinue:()=>true,readPage,onPage:s=>seen.push(s.evidenceCoverage.attempted)});
+ assert.deepEqual(offsets,[0,24,48,72,96]);assert.deepEqual(seen,[24,48,72,96,120]);
+ assert.match(evidenceCoverageLabel(result),/120\/120 \(100%\) attempted · 1 attempted references unverified/);
+ offsets.length=0;seen.length=0;
+ await collectEvidencePages({shouldContinue:()=>seen.length<1,readPage,onPage:s=>seen.push(s.evidenceCoverage.attempted)});
+ assert.deepEqual(offsets,[0]);
+});
+test('automatic traversal stops on changed revision without publishing mixed evidence',async()=>{
+ const {collectEvidencePages}=await import('../worker/public/research-evidence-pages.js');
+ const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:40},(_,i)=>({id:String(i),label:'Work',pr:i+1}))}]};
+ const c=client(merged,body),seen=[];
+ await assert.rejects(collectEvidencePages({shouldContinue:()=>true,readPage:async prev=>prev?{state:'revision-changed'}:readResearchPlan(c,repository),onPage:s=>seen.push(s.evidenceCoverage.attempted)}));
+ assert.deepEqual(seen,[24]);
+});
+test('complete research coverage remains visible in the rendered status',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const snapshot=await readResearchPlan(client(merged),repository),container=fakeNode('div'),status=fakeNode('p');
+  renderResearchPlan({repository,snapshot,container,status});
+  assert.match(status.textContent,/Evidence coverage: 1\/1 \(100%\) attempted/);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('refresh preserves previous graph baseline until accumulated result is committed',async()=>{
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const {accumulateEvidence}=await import('../worker/public/research-evidence-pages.js');
+ const {resetResearchPlanView}=await import('../worker/public/research-plan.js');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ const container=fakeNode('div'),status=fakeNode('p');
+ try{
+  const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:40},(_,i)=>({id:String(i),label:'Work',pr:i===1?null:i+1}))}]};
+  const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6))}:api(path);
+  const first=await readResearchPlan(c,repository,{readLimit:36});
+  const second=await readResearchPlan(c,repository,{readLimit:36,offset:36,expectedSha:sha});
+  const all=attachOpenResearchPulls(accumulateEvidence(accumulateEvidence(null,first),second),[]);
+  const render=(snapshot,intermediate=false)=>renderResearchPlan({repository,snapshot,container,status,intermediate});
+  render(all);const nodes=container.children;
+  render({repository,state:'loading'},true);render(first,true);
+  assert.equal(container.children,nodes);
+  render({...all});assert.equal(descendants(container).filter(n=>n.dataset.change).length,0);
+  render({repository,state:'loading'},true);
+  const p={number:181,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: 1'};
+  render(attachOpenResearchPulls(all,[p]));
+  assert.ok(descendants(container).some(n=>n.dataset.change==='open'));
+  assert.equal(descendants(container).filter(n=>n.dataset.change).length,1);
+ }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});

@@ -27,3 +27,30 @@ export function accumulateEvidence(previous,page){
  }
  return {...page,evidencePage:{offset:0,readLimit:limit,nextOffset:next,entries},evidenceCoverage:{total:numbers.length,attempted:entries.length,limited:next!==null},groups:groups.map(g=>({...g,items:g.items.map(i=>({...i,...assess(i.id)}))}))};
 }
+
+// One sequential traversal per refresh: at most five pages / 120 distinct refs.
+// A stopped or failed traversal never retries itself.
+export async function collectEvidencePages({previous=null,shouldContinue,readPage,onPage}){
+ let snapshot=previous;
+ for(let pages=0;pages<5;pages++){
+  if(!shouldContinue()||(snapshot&&snapshot.evidencePage?.nextOffset==null))return snapshot;
+  const page=await readPage(snapshot);
+  if(!shouldContinue()||page===null)return snapshot;
+  if(page.state!=='loaded'){
+   if(snapshot)throw Error('Evidence continuation unavailable');
+   onPage(page);return page;
+  }
+  snapshot=accumulateEvidence(snapshot,page);
+  onPage(snapshot);
+  if(snapshot.evidencePage.nextOffset===null)return snapshot;
+ }
+ throw Error('Evidence page limit exceeded');
+}
+export function evidenceCoverageLabel(snapshot){
+ const c=snapshot?.evidenceCoverage;
+ if(!c||!Number.isSafeInteger(c.total)||!Number.isSafeInteger(c.attempted)||c.total<0||c.total>120||c.attempted<0||c.attempted>c.total)return '';
+ const percent=c.total?Math.floor(100*c.attempted/c.total):100;
+ const entries=snapshot.evidencePage?.entries;
+ const unknown=Array.isArray(entries)&&entries.length===c.attempted?entries.filter(e=>e.state==='unverified').length:null;
+ return 'Evidence coverage: '+c.attempted+'/'+c.total+' ('+percent+'%) attempted'+(unknown===null?'':' · '+unknown+' attempted references unverified');
+}
