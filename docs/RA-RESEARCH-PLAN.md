@@ -410,3 +410,8 @@ PR #222 merged and registered as partial progress. Define proposed separate pers
 ## Parallel research tracks — work selection checkpoint
 
 PR #223 merged and registered as partial progress. Organize existing milestones into five parallel research tracks in [RA-PARALLEL-RESEARCH-TRACKS.md](RA-PARALLEL-RESEARCH-TRACKS.md). Park identity/trust at E24; resume E25 when selected. Recommend switching to RA-GRAPH-09 read-only repository activity stream, independently gated by completed RA-GRAPH-01. No dependency or acceptance changes; RA-GRAPH-06 remains partial and RA-GRAPH-07 remains dependent. No runtime changes or new cloud resources.
+
+
+## RA-ARS — Autonomous Research Society
+
+Add sixth parallel research track and ten planned milestones in [RA-ARS.md](RA-ARS.md) and research-plan.json. Five primary roles with default 10/25/25/25/15 resource weights, persistent Research Forum, role-scoped artifacts, independent evaluation, deterministic coordinator and bounded resource allocation. Initial work is offline/local preview; final controlled pilot depends on identity, planning, orchestration, review and durable budget gates. No existing dependency or completion changes. Next RA-ARS-01; identity E25 checkpoint remains parked. Documentation only; no runtime changes or new cloud resources.
