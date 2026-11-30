@@ -31,7 +31,8 @@ test('rollback fault occurs after actual second session and history writes',asyn
  const executed=[];const tracked={exec(q,...args){const result=sql.exec(q,...args);executed.push(q);return result;}};
  const r=await storageDiagnostic(tracked,tx);
  assert.equal(r.checks.rollback,true);
- assert.equal(executed.filter(q=>q.startsWith('UPDATE diagnostic_v1_symphony_session ')).length,2);
+ // Reservation, first observation, and the second observation before rollback.
+ assert.equal(executed.filter(q=>q.startsWith('UPDATE diagnostic_v1_symphony_session ')).length,3);
  assert.equal(executed.filter(q=>q.startsWith('INSERT INTO diagnostic_v1_symphony_history(')).length,4);
  assert.equal(executed.filter(q=>q.startsWith('INSERT INTO diagnostic_v1_symphony_observation_receipts(')).length,1);
  }finally{db.close();}
