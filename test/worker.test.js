@@ -1703,3 +1703,21 @@ test('owner recovery endpoint requires explicit confirmation, run identity and s
  assert.equal(store.acquireLock('symphony-cross-request-diagnostic','test-lock',60000),true);
  store.releaseLock('symphony-cross-request-diagnostic','test-lock');
 });
+
+test('controlled partial setup endpoint requires owner confirmation and shared diagnostic lock',async()=>{
+ const {env,store}=environment(),auth=await session(env,github({calls:[]}));
+ const body={repository:'owner/repo',confirmPartialSetup:true};
+ const result={state:'partial-prepared',runId:'a'.repeat(32),synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+ let calls=0;
+ store.prepareCrossRequestDiagnostic=async()=>{calls++;return result;};
+ const send=(b,headers={})=>handle(post('/api/symphony/cross-request-prepare',auth,b,headers),env,{fetchImpl:async()=>{throw Error('unexpected network');}});
+ for(const b of [{repository:'owner/repo'},{...body,repository:'other/repo'},{...body,confirmPartialSetup:false},{...body,confirmPartialSetup:'true'},{...body,expectedRunId:result.runId}])assert.equal((await send(b)).status,400);
+ assert.equal((await send(body,{'X-CSRF-Token':'wrong'})).status,403);
+ assert.equal((await send(body,{Origin:'https://other.example'})).status,403);
+ assert.equal(calls,0);
+ assert.equal(store.acquireLock('symphony-cross-request-diagnostic','test-lock',60000),true);
+ assert.equal((await send(body)).status,429);assert.equal(calls,0);
+ store.releaseLock('symphony-cross-request-diagnostic','test-lock');
+ const response=await send(body);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.deepEqual(await response.json(),result);assert.equal(calls,1);
+ assert.equal(store.acquireLock('symphony-cross-request-diagnostic','test-lock',60000),true);store.releaseLock('symphony-cross-request-diagnostic','test-lock');
+});
