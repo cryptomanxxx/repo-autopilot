@@ -93,3 +93,8 @@ PR #235 merged; main CI #657 and Worker #494 succeeded. Add five accessible loca
 ## Scientific Agents terminology
 
 PR #236 merged. Rename Discussion Agents to Scientific Agents to emphasize scientific inquiry, hypotheses, evidence analysis and critical review. Keep internal role ID `discussion`, output `forum-proposal`, default 10% weight and all authority restrictions unchanged. Scientific Agents propose research ideas in Research Forum; Planning Agents retain research-plan proposal responsibility. No new role, live execution or resource entitlement.
+
+
+## RA-ARS-03C — Small-pool agent rotation
+
+PR #237 merged. Main CI #662 and Worker #499 succeeded; #236 main CI #660 and Worker #497 also succeeded. Add offline smooth weighted round-robin across 100 hypothetical equal-duration rounds, preserving the selected concurrent slot ceiling per round and exact integer role shares over a full cycle. Positive weights receive turns even with one slot; zero weights receive none. No task availability, real runtime or actual scheduling is simulated. The Symphony interface displays cycle totals, not a reservation or live allocation. Existing authority flags remain false; measured tokens, compute time and cost unknown. No extra resources, automatic dispatch or persistent settings. Tests cover exact shares, deterministic replay, invalid inputs, zero pool and UI integration. CI/Codex pending; local tests not run. RA-ARS-03 remains partial until reviewed and merged. RA-ARS-02 production persistence experiment still outstanding.
