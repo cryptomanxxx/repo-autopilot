@@ -1668,3 +1668,16 @@ test('Symphony probe counts unbound and pinned required contexts accurately',asy
  assert.equal(journalActivity(plan,null,3000).state,'no-reference-session');
  assert.deepEqual(readSymphonyReference(sql),snapshot);
  });
+
+test('owner-only synthetic observation runtime diagnostic returns bounded results without external calls',async()=>{
+ const {env}=environment(),auth=await session(env,github({calls:[]}));
+ let calls=0;const fetchImpl=async()=>{calls++;throw Error('unexpected network call');};
+ const path='/api/symphony/observation-diagnostic';
+ const send=body=>handle(post(path,auth,body),env,{fetchImpl});
+ assert.equal((await send({repository:'other/repo'})).status,400);
+ assert.equal((await send({repository:'owner/repo',agentId:'injected'})).status,400);
+ const response=await send({repository:'owner/repo'});
+ assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');
+ assert.deepEqual(await response.json(),{state:'reference-passed',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:{signature:true,tamperRejected:true,replayRejected:true}});
+ assert.equal(calls,0);
+});
