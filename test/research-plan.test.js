@@ -393,3 +393,24 @@ test('research view explicitly labels partial evidence coverage',async()=>{
   assert.match(status.textContent,/24 of 30 PR references checked; remaining references are unverified/);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('revision-bound evidence pages cover distinct references within existing budget',async()=>{
+ const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:40},(_,i)=>({id:String(i),label:'Work',pr:i+1}))}]};
+ const c=client(merged,body),original=c.api,reads=[];
+ c.api=async path=>{if(path.startsWith('pulls/')){const n=Number(path.slice(6));reads.push(n);return {...merged,number:n};}return original(path);};
+ const first=await readResearchPlan(c,repository,{readLimit:36});
+ assert.equal(first.evidencePage.nextOffset,36);assert.equal(reads.length,36);
+ const second=await readResearchPlan(c,repository,{readLimit:36,offset:36,expectedSha:sha});
+ assert.equal(second.evidencePage.nextOffset,null);assert.equal(second.evidencePage.entries.length,4);
+ assert.equal(second.groups[0].items[0].state,'unverified');
+ assert.deepEqual(reads,Array.from({length:40},(_,i)=>i+1));
+});
+test('page continuation rejects stale revision before reading manifest or PRs',async()=>{
+ const c=client(merged);c.api=async()=>{throw Error('must not read');};
+ assert.equal((await readResearchPlan(c,repository,{offset:24,expectedSha:'b'.repeat(40)})).state,'revision-changed');
+ for(const options of [{offset:24},{offset:1,expectedSha:sha},{offset:120,expectedSha:sha},{offset:-24,expectedSha:sha}])await assert.rejects(readResearchPlan(c,repository,options),/Invalid evidence page/);
+});
+test('out-of-range continuation does not read arbitrary PRs',async()=>{
+ const c=client(merged);
+ assert.equal((await readResearchPlan(c,repository,{offset:24,expectedSha:sha})).state,'invalid-page');
+});
