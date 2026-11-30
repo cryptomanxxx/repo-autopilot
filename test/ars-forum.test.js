@@ -22,7 +22,7 @@ test('history validation rejects cross-repository, wrong identity, gaps and synt
 });
 test('explicit saves, history pagination, uncertain retry and scope changes',async()=>{
  const node=()=>({value:'',textContent:'',children:[],events:{},append(n){this.children.push(n);},replaceChildren(){this.children=[];},addEventListener(k,v){this.events[k]=v;}});
- const nodes=Object.fromEntries(['forum-area','forum-draft','forum-local-messages','forum-status','forum-topic','forum-scope','forum-form','forum-plan-status','forum-refresh','forum-save','forum-more','forum-history-status'].map(id=>[id,node()]));
+ const nodes=Object.fromEntries(['forum-area','forum-draft','forum-local-messages','forum-status','forum-topic','forum-scope','forum-form','forum-plan-status','forum-refresh','forum-save','forum-more','forum-history-status','forum-reply-status','forum-cancel-reply'].map(id=>[id,node()]));
  const original=globalThis.document;globalThis.document={getElementById:id=>nodes[id],createElement:node};
  let repo='owner/repo',active=true;
  const requests=[];
