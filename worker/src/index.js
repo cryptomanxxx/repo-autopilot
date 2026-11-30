@@ -21,15 +21,15 @@ export class ChatStore extends DurableObject {
   async alarm() {this.logic.purgeSessions();await this.scheduleSessionPurge();}
   readSymphonyReference(){return readSymphonyReference(this.ctx.storage.sql);}
   observationStorageDiagnostic(){return storageDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
-  async runCrossDiagnostic(operation){
+  async #runCrossDiagnostic(operation){
     // The HTTP lease is bounded; this instance guard also spans asynchronous crypto.
     if(this.crossDiagnosticBusy)return {state:'blocked',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
     this.crossDiagnosticBusy=true;
     try{return await operation();}finally{this.crossDiagnosticBusy=false;}
   }
-  inspectCrossRequestDiagnostic(){return this.runCrossDiagnostic(()=>inspectCrossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn)));}
-  observationCrossRequestDiagnostic(phase,expectedRunId){return this.runCrossDiagnostic(()=>crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId));}
-  recoverCrossRequestDiagnostic(expectedRunId){return this.runCrossDiagnostic(()=>recoverPartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),expectedRunId));}
+  inspectCrossRequestDiagnostic(){return this.#runCrossDiagnostic(()=>inspectCrossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn)));}
+  observationCrossRequestDiagnostic(phase,expectedRunId){return this.#runCrossDiagnostic(()=>crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId));}
+  recoverCrossRequestDiagnostic(expectedRunId){return this.#runCrossDiagnostic(()=>recoverPartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),expectedRunId));}
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
   takeSessionGithub(hash) {return this.logic.takeSessionGithub(hash);}
