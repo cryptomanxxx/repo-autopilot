@@ -22,15 +22,17 @@ test('local sliders validate weights, react to pool changes and reset',()=>{
   $('ars-weight-discussion').value='11';$('ars-weight-discussion').oninput();
   assert.match($('ars-allocation-status').textContent,/blocked/);
   for(const r of ARS_ROLES)assert.equal($('ars-slots-'+r.id).textContent,'—');
+  assert.equal($('ars-allocation-rotation').textContent,'Rotation preview blocked.');
   $('ars-weight-planning').value='24';$('ars-weight-planning').oninput();
   assert.equal(renderAllocation().state,'reference-preview');
   $('symphony-agents').value='auto';
   const adaptive=renderAllocation();assert.equal(adaptive.totalSlots,3);assert.equal(adaptive.rotationRequired,true);
-  assert.match($('ars-allocation-rotation').textContent,/Scientific Agents 30/);
+  assert.match($('ars-allocation-rotation').textContent,/Scientific Agents 33 · Planning Agents 72 · Implementation Agents 75 · Evaluation Agents 75 · Bug Hunting Agents 45/);
   assert.match($('ars-allocation-rotation').textContent,/No live scheduling/);
   assert.match($('ars-allocation-pool').textContent,/adaptive proposed ceiling/);
   $('ars-allocation-reset').onclick();
   for(const r of ARS_ROLES)assert.equal($('ars-weight-'+r.id).value,String(r.weight));
+  assert.match($('ars-allocation-rotation').textContent,/Scientific Agents 30 · Planning Agents 75 · Implementation Agents 75 · Evaluation Agents 75 · Bug Hunting Agents 45/);
   $('symphony-agents').value='unknown';assert.equal(resetAllocation().state,'blocked');
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
