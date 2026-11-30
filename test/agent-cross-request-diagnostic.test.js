@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {crossRequestDiagnostic} from '../worker/src/agent-cross-request-diagnostic.js';
+import {crossRequestDiagnostic,inspectCrossRequestDiagnostic} from '../worker/src/agent-cross-request-diagnostic.js';
 test('separate invocations preserve a signed observation, reject replay and clean only diagnostic tables',async()=>{
  const db=new DatabaseSync(':memory:');
  try{
@@ -32,5 +32,25 @@ test('separate invocations preserve a signed observation, reject replay and clea
   assert.equal((await invoke('read',next.runId)).state,'read-reference');
   assert.equal((await invoke('finish',first.runId)).state,'blocked');
   assert.equal((await invoke('finish',next.runId)).state,'reference-passed');
+ }finally{db.close();}
+});
+
+test('inspection exposes only bounded metadata, never mutates diagnostic storage',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const sql={exec(q,...args){return {toArray:()=>db.prepare(q).all(...args)};}};
+ const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const inspect=()=>inspectCrossRequestDiagnostic(sql,tx);
+ try{
+  assert.equal(inspect().state,'empty');
+  db.exec('CREATE TABLE diagnostic_cross_v1_experiment (slot INTEGER,run_id TEXT,wire TEXT,phase TEXT)');
+  assert.equal(inspect().state,'incomplete');
+  db.exec('DROP TABLE diagnostic_cross_v1_experiment');
+  const first=await crossRequestDiagnostic(sql,tx,'record');assert.equal(first.state,'recorded-reference');
+  const before=db.prepare('SELECT * FROM diagnostic_cross_v1_experiment').all();
+  const observed=inspect();assert.equal(observed.state,'occupied');assert.equal(observed.runId,first.runId);assert.equal(observed.phase,'recorded');
+  assert.deepEqual(Object.keys(observed).sort(),['state','runId','phase','synthetic','liveVerified','dispatchAuthorized','journalWriteAuthorized'].sort());
+  assert.deepEqual(db.prepare('SELECT * FROM diagnostic_cross_v1_experiment').all(),before);
+  assert.equal((await crossRequestDiagnostic(sql,tx,'read',observed.runId)).state,'read-reference');assert.equal(inspect().phase,'read');
+  assert.equal((await crossRequestDiagnostic(sql,tx,'finish',observed.runId)).state,'reference-passed');assert.equal(inspect().state,'empty');
  }finally{db.close();}
 });
