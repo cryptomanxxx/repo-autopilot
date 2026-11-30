@@ -11,9 +11,11 @@ export function researchChanges(previous,current){
  for(const g of current.groups)for(const i of g.items){
   const before=old.get(i.id);
   if(!before){changes.push({id:i.id,kind:'new',label:'New milestone'});continue;}
-  const priorOpen=new Set([...(before.livePulls||[]),...(before.progressEvidence||[]).filter(p=>p.state==='open')].map(p=>p.pr));
+  const priorOpen=new Set([...(before.livePulls||[]).filter(p=>p.state==='open'),...(before.progressEvidence||[]).filter(p=>p.state==='open')].map(p=>p.pr));
   if(before.state==='open')priorOpen.add(before.pr);
-  const added=[...(compareLive?i.livePulls||[]:[]),...(i.progressEvidence||[]).filter(p=>p.state==='open'),...(i.state==='open'?[{pr:i.pr}]:[])].find(p=>!priorOpen.has(p.pr));
+  const added=[...(compareLive?(i.livePulls||[]).filter(p=>p.state==='open'):[]),...(i.progressEvidence||[]).filter(p=>p.state==='open'),...(i.state==='open'?[{pr:i.pr}]:[])].find(p=>!priorOpen.has(p.pr));
+  const newlyMerged=[...(i.progressEvidence||[]),...(compareLive?i.livePulls||[]:[])].find(p=>p.state==='merged'&&priorOpen.has(p.pr));
+  if(newlyMerged){changes.push({id:i.id,kind:'merged',label:'Merge observed for PR #'+newlyMerged.pr});continue;}
   if(added){changes.push({id:i.id,kind:'open',label:'Newly observed PR #'+added.pr});continue;}
   if(i.state==='merged'&&before.state!=='merged'){changes.push({id:i.id,kind:'merged',label:'Merge evidence verified'});continue;}
   if(signature(i)!==signature(before)||compareLive&&JSON.stringify(refs(i,'livePulls'))!==JSON.stringify(refs(before,'livePulls'))){
