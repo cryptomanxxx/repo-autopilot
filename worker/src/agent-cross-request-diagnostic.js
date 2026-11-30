@@ -10,7 +10,7 @@ const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 export async function crossRequestDiagnostic(sql,tx,phase,expectedRunId){
  return runDiagnostic(sql,tx,phase,expectedRunId,false);
 }
-// Internal reference only: not wired to HTTP/RPC or the UI. Caller must serialize the slot.
+// Recovery has a separate owner-authorized route. Caller must serialize the slot.
 export async function recoverPartialDiagnostic(sql,tx,expectedRunId){
  return runDiagnostic(sql,tx,'recover',expectedRunId,true);
 }
@@ -106,10 +106,10 @@ export function inspectCrossRequestDiagnostic(sql,tx){
   // Detect committed partial initialization without constructing journals or exposing snapshots.
   // Limit each read to the maximum expected rows plus one; no unbounded history scan.
   const counts=[['symphony_session',1],['symphony_history',3],['symphony_observation_keys',1],['symphony_observation_receipts',1]];
-  for(const [table,expected] of counts){
-   const rows=sql.exec('SELECT 1 FROM '+prefix+table+' LIMIT '+(expected+1)).toArray();
-   if(rows.length!==expected)return {...result,state:'incomplete'};
-  }
+  const actual=counts.map(([table,expected])=>sql.exec('SELECT 1 FROM '+prefix+table+' LIMIT '+(expected+1)).toArray().length);
+  // Candidate metadata only; recovery still requires exact history and signature verification.
+  if(m.phase==='recorded'&&actual.join(',')==='1,2,1,0')return {...result,state:'incomplete',runId:m.run_id,recoveryCandidate:true};
+  if(actual.some((n,i)=>n!==counts[i][1]))return {...result,state:'incomplete'};
   // Cardinality and metadata are not evidence that journal contents are valid. Read must revalidate them.
   return {...result,state:'occupied',runId:m.run_id,phase:m.phase};
  });}catch{return result;}
