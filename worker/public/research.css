@@ -160,3 +160,10 @@
 .activity-row[data-tone=green]{--activity-tone:#86efac}.activity-row[data-tone=red]{--activity-tone:#fca5a5}.activity-row[data-tone=amber]{--activity-tone:#fde68a}.activity-row[data-tone=purple]{--activity-tone:#d8b4fe}.activity-row[data-tone=blue]{--activity-tone:#93c5fd}
 .activity-row time{font-variant-numeric:tabular-nums;color:#c5cfdf;white-space:nowrap}.activity-ref{font-weight:600;white-space:nowrap}.activity-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 @media(max-width:480px){.activity-row{font-size:11px;gap:5px;padding:5px}}
+
+/* Inline progress expansion: bounded scroll region avoids changing network geometry. */
+#research-panel-plan .rp-progress-toggle{flex-shrink:0;width:100%;border-radius:0;cursor:pointer}
+#research-panel-plan .rp-progress-history{min-height:0;flex-shrink:0}
+#research-panel-plan .rp-progress-history[data-expanded=true]{max-height:264px;overflow-y:auto;overscroll-behavior:contain}
+#research-panel-plan .rp-network-position.rp-node-card .rp-progress-history{flex:0 1 auto;min-height:0;overflow-y:auto}
+#research-panel-plan .rp-network-position.rp-node-card .rp-node{flex:1 0 64px}
