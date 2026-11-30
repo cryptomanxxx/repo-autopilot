@@ -43,10 +43,10 @@ function renderHistory(){
  }
  $('forum-history-status').textContent=repositoryId===null?'History not loaded.':records.length+' saved drafts loaded'+(nextAfter!==null?' — more available.':'.');
 }
-function setAreas(next){
+function setAreas(next,selected='general'){
  areas=next;const area=$('forum-area');area.replaceChildren();
  for(const a of areas){const option=document.createElement('option');option.value=a.id;option.textContent=a.label;area.append(option);}
- area.value='general';renderForum();
+ area.value=next.some(a=>a.id===selected)?selected:'general';renderForum();
 }
 export function clearForum(){
  epoch++;busy=false;loadedRepo=null;repositoryId=null;records=[];nextAfter=null;pending=null;
@@ -113,6 +113,7 @@ export async function refreshForum({force=false}={}){
  renderForum();
  const target=repository();
  if(!active()||!target||!api||busy||(!force&&sameRepo(loadedRepo,target)))return;
+ const selected=$('forum-area').value,priorId=repositoryId,priorPending=pending;
  const ticket=++epoch;busy=true;loadedRepo=null;repositoryId=null;records=[];nextAfter=null;pending=null;
  setAreas([general]);renderHistory();controls();$('forum-plan-status').textContent='Loading repository research tracks…';
  try{
@@ -121,13 +122,16 @@ export async function refreshForum({force=false}={}){
   if(!sameRepo(snapshot?.repository,target))throw Error('Repository mismatch');
   const next=forumAreas(target,snapshot);
   if(next){
-   setAreas(next);$('forum-plan-status').textContent='Research tracks from selected repository · revision '+snapshot.sha.slice(0,12)+'.';
+   setAreas(next,selected);$('forum-plan-status').textContent='Research tracks from selected repository · revision '+snapshot.sha.slice(0,12)+'.';
   }else if(snapshot.state==='missing'){
    $('forum-plan-status').textContent='No research-plan.json on the default branch. General discussion only.';
   }else throw Error('Research plan unavailable');
   const page=await readPage(target,0,null);
   if(!current(ticket,target))return;
   repositoryId=page.repositoryId;records=page.records;nextAfter=page.nextAfter;loadedRepo=target;renderHistory();
- }catch{if(current(ticket,target))$('forum-plan-status').textContent='Research tracks or history unavailable. Refresh to retry. Saving disabled.';}
+  if($('forum-area').value!==selected||priorId!==null&&priorId!==repositoryId){
+   $('forum-draft').value='';$('forum-status').textContent='Draft cleared because its discussion area or repository identity changed.';
+  }else if(priorId===repositoryId){pending=priorPending;}
+ }catch{if(current(ticket,target)){ $('forum-draft').value='';pending=null;$('forum-status').textContent='Unsaved text cleared because its destination could not be verified.';$('forum-plan-status').textContent='Research tracks or history unavailable. Refresh to retry. Saving disabled.';}}
  finally{if(ticket===epoch){busy=false;controls();}}
 }
