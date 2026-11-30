@@ -1,3 +1,4 @@
+import {readSymphonyReference} from './symphony-journal-bridge.js';
 import {CloudScheduler} from './cloud-scheduler.js';
 import {cloudStatus} from './cloud-status.js';
 import {DurableObject} from 'cloudflare:workers';
@@ -16,6 +17,7 @@ export class ChatStore extends DurableObject {
     if(current===null||current>next) await this.ctx.storage.setAlarm(next);
   }
   async alarm() {this.logic.purgeSessions();await this.scheduleSessionPurge();}
+  readSymphonyReference(){return readSymphonyReference(this.ctx.storage.sql);}
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
   takeSessionGithub(hash) {return this.logic.takeSessionGithub(hash);}
