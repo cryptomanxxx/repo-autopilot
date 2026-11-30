@@ -8,7 +8,7 @@ import {renderResearchPlan,resetResearchPlanView} from './research-plan.js?v=aut
 import {collectEvidencePages,evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
 import {renderActivity} from './activity-stream.js?v=1';
 let activityChecking=false;
-let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0,planPageError='';
+let planSnapshot=null,planPending=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0,planPageError='';
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;
 const $=id=>document.getElementById(id);
 const REFRESH_MS=180000,VERSION_MS=15000;
@@ -282,7 +282,7 @@ export function clearResearch() {
   clearCapacityScenario();
   researchEpoch++;researchSnapshot=null;researchError=false;
   $('activity-refresh').disabled=false;
-  planPageError='';planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
+  planPageError='';planPending=null;planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('activity-results').replaceChildren();$('activity-status').textContent='';
   $('research-results').replaceChildren();$('research-status').textContent='';
@@ -292,12 +292,12 @@ export function clearResearch() {
 
 function planVisible(){return !$('research-view').hidden&&!$('research-panel-plan').hidden;}
 function drawPlan(){
- renderResearchPlan({repository:repository(),snapshot:planSnapshot,container:$('research-plan-results'),status:$('research-plan-status')});
+ renderResearchPlan({repository:repository(),snapshot:planSnapshot,container:$('research-plan-results'),status:$('research-plan-status'),intermediate:planLoading});
  $('research-plan-refresh').disabled=planLoading;
  const more=$('research-plan-more');
  more.hidden=planSnapshot?.state!=='loaded'||planSnapshot.evidencePage?.nextOffset==null;
  more.disabled=planLoading;
- $('research-plan-page-message').textContent=planPageError||(planLoading?'Loading research evidence… '+evidenceCoverageLabel(planSnapshot):'');
+ $('research-plan-page-message').textContent=planPageError||(planLoading?'Loading research evidence… '+evidenceCoverageLabel(planPending):'');
  more.textContent=planLoading?'Loading evidence…':'Load more evidence';
 }
 async function loadResearchPlan({more=false}={}){
@@ -308,7 +308,8 @@ async function loadResearchPlan({more=false}={}){
  const visible=()=>current()&&planVisible()&&!document.hidden;
  const query='repo='+encodeURIComponent(target),started=more?planLastLoad:Date.now();
  planPageError='';planLoading=true;
- if(!more)planSnapshot={repository:target,state:'loading'};
+ planPending=previous;
+ if(!more&&planSnapshot?.state!=='loaded')planSnapshot={repository:target,state:'loading'};
  drawPlan();
  try{
   const before=await api('/api/dashboard/version?'+query);
@@ -330,11 +331,13 @@ async function loadResearchPlan({more=false}={}){
     if(result.repository!==target)throw Error('Repository mismatch');
     return result;
    },
-   onPage:snapshot=>{if(visible()){planSnapshot=snapshot;drawPlan();}}
+   onPage:snapshot=>{if(visible()){planPending=snapshot;drawPlan();}}
   });
- }catch{if(current()){planSnapshot={repository:target,state:'error'};planPageError='Evidence page could not be verified. Refresh the plan.';}}
+ }catch{if(current()){planPending=null;planSnapshot={repository:target,state:'error'};planPageError='Evidence page could not be verified. Refresh the plan.';}}
  finally{if(current()){
-  if(planSnapshot?.state==='loading')planSnapshot=null;
+  if(planPending)planSnapshot=planPending;
+  else if(planSnapshot?.state==='loading')planSnapshot=null;
+  planPending=null;
   planLoading=false;planLastLoad=started;drawPlan();
  }}
 }
