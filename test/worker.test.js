@@ -1780,7 +1780,7 @@ test('owner forum API requires fresh installation, stable identity, explicit sav
   assert.equal(owner,'owner');assert.ok(store.getSession(hash));assert.deepEqual(page,{after:0,limit:20});
   return {records:records.has(id)?[records.get(id)]:[],nextAfter:null,dispatchAuthorized:false};
  };
- const body={repository:'owner/repo',confirmSave:true,draft:{id:'one',area:'general',body:'Research idea'}};
+ const body={repository:'owner/repo',repositoryId:123,confirmSave:true,draft:{id:'one',area:'general',body:'Research idea'}};
  const send=(b=body,headers={},a=auth)=>handle(post('/api/forum',a,b,headers),env,{fetchImpl});
  const read=(name='owner/repo',suffix='')=>handle(request('/api/forum?repo='+encodeURIComponent(name)+suffix,{cookie:auth.cookie}),env,{fetchImpl});
  assert.equal((await send({...body,confirmSave:false})).status,400);
@@ -1793,7 +1793,7 @@ test('owner forum API requires fresh installation, stable identity, explicit sav
  assert.equal((await saved.json()).repositoryId,123);
  assert.equal((await (await read()).json()).records[0].body,'Research idea');
  assert.deepEqual((await (await read('owner/other')).json()).records,[]);
- repoId=789;assert.deepEqual((await (await read()).json()).records,[]);
+ repoId=789;assert.deepEqual((await (await read()).json()).records,[]);assert.equal((await send()).status,409);
  assert.equal((await read('owner/repo','&limit=51')).status,400);
  assert.equal((await read('owner/unknown')).status,403);
  installed=false;assert.equal((await read()).status,403);assert.equal((await send()).status,403);
