@@ -1,4 +1,4 @@
-import {crossRequestDiagnostic,inspectCrossRequestDiagnostic} from './agent-cross-request-diagnostic.js';
+import {crossRequestDiagnostic,inspectCrossRequestDiagnostic,recoverPartialDiagnostic} from './agent-cross-request-diagnostic.js';
 import {storageDiagnostic} from './agent-storage-diagnostic.js';
 import {readSymphonyReference} from './symphony-journal-bridge.js';
 import {CloudScheduler} from './cloud-scheduler.js';
@@ -21,8 +21,15 @@ export class ChatStore extends DurableObject {
   async alarm() {this.logic.purgeSessions();await this.scheduleSessionPurge();}
   readSymphonyReference(){return readSymphonyReference(this.ctx.storage.sql);}
   observationStorageDiagnostic(){return storageDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
-  inspectCrossRequestDiagnostic(){return inspectCrossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
-  observationCrossRequestDiagnostic(phase,expectedRunId){return crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId);}
+  async runCrossDiagnostic(operation){
+    // The HTTP lease is bounded; this instance guard also spans asynchronous crypto.
+    if(this.crossDiagnosticBusy)return {state:'blocked',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+    this.crossDiagnosticBusy=true;
+    try{return await operation();}finally{this.crossDiagnosticBusy=false;}
+  }
+  inspectCrossRequestDiagnostic(){return this.runCrossDiagnostic(()=>inspectCrossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn)));}
+  observationCrossRequestDiagnostic(phase,expectedRunId){return this.runCrossDiagnostic(()=>crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId));}
+  recoverCrossRequestDiagnostic(expectedRunId){return this.runCrossDiagnostic(()=>recoverPartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),expectedRunId));}
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
   takeSessionGithub(hash) {return this.logic.takeSessionGithub(hash);}
