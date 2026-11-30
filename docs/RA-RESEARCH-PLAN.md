@@ -186,3 +186,7 @@ Initial CI run 46433196699 failed test 83 because the rollback injector matched 
 ### PR #191 second Codex P2 correction
 
 CI runs 46433906114 and 46433906053 reported one failed test (524 passed, one skipped in the build log). The regression trace includes three successful session UPDATE calls: reservation, first observation and the second observation before the injected receipt failure. Correct the expected count to three; retain history and receipt counts and the independent rollback-state assertion. Local tests not run; new CI and Codex verification pending.
+
+## RA-GRAPH-06D5 — Durable storage diagnostic interface
+
+Add a manually triggered Symphony panel for the existing owner-only home-repository storage diagnostic. Display five validated boolean checks, count and sanitized JSON; warn on unconfirmed cleanup, reject inconsistent or authority-bearing results, prevent concurrent duplicate clicks and discard late results on scope/tab/logout clear. No automated retries, polling, new endpoint, binding or resource. The existing diagnostic creates and removes isolated tables in the existing SQLite database, consuming existing quota; no production journal writes. UI regression added; local tests not run. PR #191 merged with both P2 findings resolved and green CI. Manifest unchanged because the eight-reference cap is reached. Production experiment 2 and actual Durable Object restart qualification remain pending.
