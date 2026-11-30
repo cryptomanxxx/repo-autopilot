@@ -322,6 +322,105 @@
           ]
         }
       ]
+    },
+    {
+      "title": "RA-ARS",
+      "source": "docs/RA-ARS.md",
+      "items": [
+        {
+          "id": "RA-ARS-01",
+          "label": "Agent Role Architecture",
+          "pr": null,
+          "dependsOn": []
+        },
+        {
+          "id": "RA-ARS-02",
+          "label": "Research Discussion Forum",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-01"
+          ]
+        },
+        {
+          "id": "RA-ARS-03",
+          "label": "Agent Resource Allocation",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-01"
+          ]
+        },
+        {
+          "id": "RA-ARS-04",
+          "label": "Inter-Agent Communication",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-01",
+            "RA-ARS-02"
+          ]
+        },
+        {
+          "id": "RA-ARS-05",
+          "label": "Research Coordinator",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-03",
+            "RA-ARS-04"
+          ]
+        },
+        {
+          "id": "RA-ARS-06",
+          "label": "Dynamic Research Planning",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-05"
+          ]
+        },
+        {
+          "id": "RA-ARS-07",
+          "label": "Continuous Evaluation Loop",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-05",
+            "RA-ARS-06"
+          ]
+        },
+        {
+          "id": "RA-ARS-08",
+          "label": "Adaptive Resource Allocation",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-03",
+            "RA-ARS-07"
+          ]
+        },
+        {
+          "id": "RA-ARS-09",
+          "label": "Autonomous Research Society Benchmark",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-07",
+            "RA-ARS-08"
+          ]
+        },
+        {
+          "id": "RA-ARS-10",
+          "label": "Controlled Autonomous Research Society",
+          "pr": null,
+          "dependsOn": [
+            "RA-ARS-09",
+            "RA-GRAPH-06",
+            "RA-GRAPH-07",
+            "RA-SYMPHONY-7",
+            "RA-SYMPHONY-8",
+            "RA-SYMPHONY-9",
+            "RA-SYMPHONY-10",
+            "RA-SYMPHONY-12",
+            "RA-SYMPHONY-13",
+            "RA-SYMPHONY-14",
+            "RA-CLOUD-5"
+          ]
+        }
+      ]
     }
   ]
 }
