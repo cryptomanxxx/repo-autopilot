@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {repositoryName,ciState,createGitHub} from '../src/github.js';
+import {repositoryName,ciState,createGitHub,resolveCodexPrefix} from '../src/github.js';
 test('repository paths cannot escape the GitHub repo endpoint',()=>{assert.equal(repositoryName('octocat/Hello-World'),'octocat/Hello-World');for(const bad of ['a/../secrets','https://evil.example/a/b','a/b?x=y','a/..','a/b/c']) assert.throws(()=>repositoryName(bad));});
 test('missing, failed, unfinished and successful checks remain distinct',()=>{assert.equal(ciState([],[]),'unknown');assert.equal(ciState([{status:'in_progress'}],[]),'pending');assert.equal(ciState([{status:'completed',conclusion:'success'}],[{state:'failure'}]),'failure');assert.equal(ciState([{status:'completed',conclusion:'success'}],[]),'success');assert.equal(ciState([{status:'completed',conclusion:null}],[]),'pending');});
 test('API failures never become a successful snapshot',async()=>{const api=createGitHub({fetchImpl:async()=>({ok:false,status:403})});await assert.rejects(api.snapshot('a/b'),/access denied/);});
@@ -128,4 +128,29 @@ test('open PR has no post-merge CI even if head checks succeed',async()=>{
   const {item}=await createGitHub({fetchImpl}).pullDetails('a/b',pr);
   assert.equal(item.ci,'success');
   assert.deepEqual(item.postMergeCi,{state:'unknown',sha:null,complete:false,available:false});
+});
+
+test('Codex prefix resolution requires one exact head in a complete PR commit list',()=>{
+ const head='abcdef0'+'a'.repeat(33),other='abcdef0'+'b'.repeat(33),unrelated='c'.repeat(40);
+ const codex={state:'clear',commit:'abcdef0'};
+ assert.deepEqual(resolveCodexPrefix(head,codex,[{sha:head},{sha:unrelated}]),{scope:'pr-commits',prefix:'abcdef0',sha:head});
+ for(const commits of [[],[{sha:other}],[{sha:head},{sha:other}],[{sha:head},{sha:head}],[{sha:head},{sha:'bad'}],Array.from({length:100},(_,i)=>({sha:i===0?head:i.toString(16).padStart(40,'0')}))])assert.equal(resolveCodexPrefix(head,codex,commits),null);
+ assert.equal(resolveCodexPrefix(head,{...codex,state:'running'},[{sha:head}]),null);
+});
+test('authenticated PR details preserve source prefix and attach scoped resolution, invalidated on head change',async()=>{
+ const head='abcdef0'+'a'.repeat(33),pr={number:1,state:'open',head:{sha:head},mergeable:true};
+ for(const changed of [false,true]){
+  const fetchImpl=async url=>{
+   let data=[];
+   if(url.includes('/issues/1/comments'))data=[{user:{login:'chatgpt-codex-connector[bot]'},created_at:'2026-10-10T12:00:00Z',body:"Codex Review: Didn't find any major issues.\n**Reviewed commit:** `abcdef0`"}];
+   else if(url.includes('/pulls/1/commits'))data=[{sha:head,commit:{committer:{date:'2026-10-10T11:00:00Z'}}}];
+   else if(url.includes('/check-runs'))data={check_runs:[]};
+   else if(url.includes('/status?'))data={statuses:[]};
+   else if(url.endsWith('/pulls/1'))data=changed?{...pr,head:{sha:'b'.repeat(40)}}:pr;
+   return {ok:true,json:async()=>data};
+  };
+  const {item}=await createGitHub({token:'test-token',fetchImpl}).pullDetails('a/b',pr);
+  if(changed)assert.equal(item.codex.prefixResolution,undefined);
+  else {assert.equal(item.codex.commit,'abcdef0');assert.equal(item.codex.prefixResolution.sha,head);}
+ }
 });
