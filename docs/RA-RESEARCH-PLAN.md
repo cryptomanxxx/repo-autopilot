@@ -182,3 +182,7 @@ Add a manually invoked owner-only home-repository POST diagnostic using the exis
 ### PR #191 Codex P2 and CI correction
 
 Initial CI run 46433196699 failed test 83 because the rollback injector matched a space after the receipt table name, but the actual INSERT uses an opening parenthesis. Both CI and Worker build workflows failed their test step. Match the actual INSERT with optional whitespace before the parenthesis. Keep original assertions and add a regression tracing actual successful SQL calls before the fault: two session updates, four history inserts and only one receipt insert; rollback must still be verified. No production execution; local tests not run.
+
+### PR #191 second Codex P2 correction
+
+CI runs 46433906114 and 46433906053 reported one failed test (524 passed, one skipped in the build log). The regression trace includes three successful session UPDATE calls: reservation, first observation and the second observation before the injected receipt failure. Correct the expected count to three; retain history and receipt counts and the independent rollback-state assertion. Local tests not run; new CI and Codex verification pending.
