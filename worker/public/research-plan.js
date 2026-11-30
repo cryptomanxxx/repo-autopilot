@@ -33,9 +33,11 @@ export function researchBoardColumns(groups){
 }
 const views=new WeakMap();
 export function resetResearchPlanView(container){const old=views.get(container);old?.clearHighlights?.();views.delete(container);}
-export function renderResearchPlan({repository,snapshot,container,status}){
+export function renderResearchPlan({repository,snapshot,container,status,intermediate=false}){
  let view=views.get(container);
  if(!view||view.repository!==repository){view?.clearHighlights?.();view={repository,mode:'graph',selected:null,snapshot:null,query:'',track:'',state:'',latest:[],until:0,timer:null,clearHighlights:null};views.set(container,view);}
+ // Loading feedback is rendered separately; preserve the last committed graph.
+ if(intermediate&&view.snapshot?.state==='loaded')return;
  if(view.snapshot===snapshot&&snapshot?.state==='loaded')return;
  const changes=researchChanges(view.snapshot,snapshot);
  view.clearHighlights?.();
