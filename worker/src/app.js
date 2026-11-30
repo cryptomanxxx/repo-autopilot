@@ -1,3 +1,4 @@
+import {validateForumDraft} from './ars-forum-store.js';
 import {observationRuntimeDiagnostic} from './agent-observation-runtime.js';
 import {readJournalActivity} from './symphony-journal-bridge.js';
 import {probeAgentCI} from './agent-ci-probe.js';
@@ -204,6 +205,24 @@ async function route(request,env,config,url,{fetchImpl,now}) {
       throw error;
     }
   };
+  // Forum access is checked fresh, even for the configured home repository.
+  const forumScope=async requested=>{
+    if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Forum is owner-only.');
+    let name;try{name=repositoryName(requested);}catch{throw new UserError(400,'Repository required.');}
+    const found=(await accessibleRepos({...access,fresh:true})).find(r=>r.fullName.toLowerCase()===name.toLowerCase());
+    if(!found)throw new UserError(403,'Repository access unavailable.');
+    const meta=await github(found.fullName).api('');
+    if(!Number.isSafeInteger(meta?.id)||meta.id<1||typeof meta.full_name!=='string'||meta.full_name.toLowerCase()!==found.fullName.toLowerCase())throw new UserError(403,'Repository identity unavailable.');
+    return {repository:found.fullName,repositoryId:meta.id};
+  };
+  if(request.method==='GET'&&url.pathname==='/api/forum')return run(async()=>{
+    const after=url.searchParams.get('after')??'0',limit=url.searchParams.get('limit')??'20';
+    if(!/^(0|[1-9][0-9]{0,2})$/.test(after)||Number(after)>256||!/^[1-9][0-9]?$/.test(limit)||Number(limit)>50)throw new UserError(400,'Invalid forum page.');
+    const scope=await forumScope(url.searchParams.get('repo'));
+    const page=await store.readOwnerForum(hash,config.owner,scope.repositoryId,{after:Number(after),limit:Number(limit)});
+    if(!page)throw new UserError(401,'Sign in again.');
+    return json(200,{...page,...scope,records:page.records.map(r=>({...r,...scope}))});
+  });
   if(request.method==='GET'&&url.pathname==='/api/research-plan') return run(async()=>{
     const requested=url.searchParams.get('repo');
     if(!requested)throw new UserError(400,'Repository required.');
@@ -268,6 +287,15 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     return json(200,{ok:true},{'Set-Cookie':cookie(sessionCookie,'')});
   }
   const body=await readJson(request);
+  if(url.pathname==='/api/forum')return run(async()=>{
+    if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Forum is owner-only.');
+    if(Object.keys(body).length!==3||!Object.hasOwn(body,'repository')||body.confirmSave!==true||!Object.hasOwn(body,'draft'))throw new UserError(400,'Explicitly confirm saving a forum draft.');
+    let draft;try{draft=validateForumDraft(body.draft);}catch{throw new UserError(400,'Invalid forum draft.');}
+    const scope=await forumScope(body.repository);
+    const record=await store.appendOwnerForum(hash,config.owner,scope.repositoryId,draft);
+    if(!record)throw new UserError(401,'Sign in again.');
+    return json(200,{...record,...scope});
+  });
   if(url.pathname==='/api/symphony/cross-request-prepare') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
     if(!body||Object.keys(body).length!==2||body.repository!==config.repository||body.confirmPartialSetup!==true)throw new UserError(400,'Select the home repository and explicitly confirm synthetic partial setup.');
