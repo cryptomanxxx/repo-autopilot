@@ -37,7 +37,7 @@ test('separate invocations preserve a signed observation, reject replay and clea
 
 test('inspection exposes only bounded metadata, never mutates diagnostic storage',async()=>{
  const db=new DatabaseSync(':memory:');
- const sql={exec(q,...args){return {toArray:()=>db.prepare(q).all(...args)};}};
+ const sql={exec(q,...args){const rows=db.prepare(q).all(...args);return {toArray:()=>rows};}};
  const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
  const inspect=()=>inspectCrossRequestDiagnostic(sql,tx);
  try{
