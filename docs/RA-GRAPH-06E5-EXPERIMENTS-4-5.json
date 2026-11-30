@@ -59,7 +59,7 @@
     },
     {
       "number": 5,
-      "localDisplayTime": "16:56–17:03 Europe/Stockholm",
+      "localDisplayTime": "16:56–17:06 Europe/Stockholm",
       "clientReload": "Operator procedure and reset client evidence observed; no independent browser instrumentation",
       "beforeReload": [
         {
@@ -113,7 +113,14 @@
           "cleanup": true
         }
       ],
-      "postFinishInspection": null
+      "postFinishInspection": {
+        "phase": "inspect",
+        "state": "empty",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false
+      }
     }
   ],
   "actualDurableObjectRestartVerified": false,
