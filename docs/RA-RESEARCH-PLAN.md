@@ -149,3 +149,28 @@ Expose a fixed synthetic Web Crypto and wire protocol diagnostic through existin
 ## RA-GRAPH-06D2 — Runtime diagnostic interface
 
 Add a manual Symphony observation runtime diagnostic button for the existing home-repository owner-authenticated route. One request per click, no automatic polling or retry, suppress duplicate clicks, discard late results on scope/tab/logout clear. Validate synthetic-only response and three boolean checks, display a sanitized result without claiming live or production journal verification. Existing Worker request/CPU and lock storage usage applies. UI regression added; local tests not run. Production experiment pending operator invocation after merge/deploy. Register merged #188 as partial progress; RA-GRAPH-06 remains incomplete.
+
+## RA-GRAPH-06D3 — Production runtime experiment 1 (operator observation)
+
+- Date: 2026-11-30; operator screenshot `Screenshot_20261130-144804.png` shows local display time 14:48 (Europe/Stockholm context). No server-side timestamp or deployed commit is present in the screenshot.
+- Environment: operator-reported published Repo Autopilot Cloudflare Worker, Research → Symphony → Observation runtime diagnostic; manually triggered after PR #189 merged. PR #188 supplies the runtime test and #189 the interface. Merge of #189 verified; merge commit `26382d30fed5ead08bd5e34c52db5a0541a7031d` is the associated source revision, not independently established as the deployed revision by the screenshot.
+- Evidence: transcription of the operator-supplied screenshot, not an independently captured HTTP response or signed audit receipt. UI message: “Synthetic crypto checks passed — live agents and production journal not verified.”
+
+```json
+{
+  "state": "reference-passed",
+  "synthetic": true,
+  "liveVerified": false,
+  "dispatchAuthorized": false,
+  "journalWriteAuthorized": false,
+  "checks": {
+    "signature": true,
+    "tamperRejected": true,
+    "replayRejected": true
+  }
+}
+```
+
+Result: 3/3 synthetic checks reported passed. Evidence supports runtime compatibility of ephemeral ECDSA P-256/SHA-256 signing, canonical wire encoding/decoding and verification, rejection of a modified signed observation, and rejection of replay against an advanced in-memory reference session. It does not establish durable replay rejection in the deployed SQLite journal, production enrollment, remote agent identity, actual AI execution, network transport, monotonic clock qualification, cost or quota measurements, or autonomous dispatch/merge authorization. The diagnostic uses existing Worker resources and lock storage; actual consumption was not measured. No additional experiment was executed while preparing this archive.
+
+Next: qualify an isolated, bounded durable-storage diagnostic without writing synthetic activity to the production Symphony journal; independently verify deployed revision and archive both successful and unsuccessful outcomes. RA-GRAPH-06 remains incomplete. The manifest already contains eight progress references for RA-GRAPH-06 (schema maximum); do not remove historical references or promote completion merely to register #189 or this archive. Both are recorded here until a separately reviewed evidence schema extension is available.
