@@ -19,8 +19,11 @@ const sql={exec(q,...args){
  if(fault==='during-cleanup'&&q.startsWith('DROP TABLE diagnostic_cross_v1_'))kill();
  return {toArray:()=>rows};
 }};
+let commits=0;
 const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{
- const r=fn();db.exec('COMMIT');return r;
+ const r=fn();db.exec('COMMIT');commits++;
+ if(phase==='record'&&fault==='after-init-'+commits&&commits<=4)kill();
+ return r;
 }catch(e){db.exec('ROLLBACK');throw e;}};
 try{
  const result=phase==='inspect'?inspectCrossRequestDiagnostic(sql,tx):await crossRequestDiagnostic(sql,tx,phase,id);
@@ -74,3 +77,23 @@ test('SIGKILL inside initialization and cleanup transactions rolls back isolated
  const f=invoke('finish',first.runId);assert.equal(f.state,'reference-passed');assert.equal(f.replayRejected,true);assert.equal(f.cleanup,true);
  assert.equal(invoke('inspect').state,'empty');
 }));
+
+test('committed partial initialization is detected and preserved across abrupt process replacement', {skip:process.platform==='win32'},()=>{
+ for(const boundary of [1,2,3,4])fixture((invoke,inspect)=>{
+  invoke('record',undefined,'after-init-'+boundary);
+  const meta=inspect(db=>db.prepare('SELECT run_id,phase FROM diagnostic_cross_v1_experiment WHERE slot=1').get());
+  assert.match(meta.run_id,/^[a-f0-9]{32}$/);assert.equal(meta.phase,'recorded');
+  const snapshot=()=>inspect(db=>Object.fromEntries(['experiment','symphony_session','symphony_history','symphony_observation_keys','symphony_observation_receipts'].map(t=>[t,db.prepare('SELECT * FROM diagnostic_cross_v1_'+t+' ORDER BY rowid').all()])));
+  const before=snapshot();
+  assert.equal(before.symphony_session.length,boundary>=2?1:0);
+  assert.equal(before.symphony_history.length,Math.min(2,boundary-1));
+  assert.equal(before.symphony_observation_keys.length,boundary>=4?1:0);
+  assert.equal(before.symphony_observation_receipts.length,0);
+  assert.equal(invoke('inspect').state,'incomplete');
+  assert.equal(invoke('record').state,'blocked');
+  assert.equal(invoke('read',meta.run_id).state,'blocked');
+  assert.equal(invoke('finish',meta.run_id).state,'blocked');
+  assert.equal(invoke('inspect').state,'incomplete');
+  assert.deepEqual(snapshot(),before);
+ });
+});
