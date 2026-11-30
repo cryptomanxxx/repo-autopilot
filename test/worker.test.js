@@ -1681,3 +1681,25 @@ test('owner-only synthetic observation runtime diagnostic returns bounded result
  assert.deepEqual(await response.json(),{state:'reference-passed',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:{signature:true,tamperRejected:true,replayRejected:true}});
  assert.equal(calls,0);
 });
+
+test('owner recovery endpoint requires explicit confirmation, run identity and shared diagnostic lock',async()=>{
+ const {env,store}=environment(),auth=await session(env,github({calls:[]}));
+ const id='a'.repeat(32),body={repository:'owner/repo',expectedRunId:id,confirmRecovery:true};
+ const result={state:'recovered-reference',runId:id,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+ let calls=0;
+ store.recoverCrossRequestDiagnostic=async runId=>{calls++;assert.equal(runId,id);return result;};
+ const send=(b,headers={})=>handle(post('/api/symphony/cross-request-recover',auth,b,headers),env,{fetchImpl:async()=>{throw Error('unexpected network');}});
+ for(const b of [{...body,repository:'other/repo'},{...body,confirmRecovery:false},{...body,expectedRunId:'bad'},{...body,extra:true},{repository:'owner/repo',expectedRunId:id}])assert.equal((await send(b)).status,400);
+ assert.equal((await send(body,{'X-CSRF-Token':'wrong'})).status,403);
+ assert.equal((await send(body,{Origin:'https://other.example'})).status,403);
+ assert.equal(calls,0);
+ assert.equal(store.acquireLock('symphony-cross-request-diagnostic','test-lock',60000),true);
+ assert.equal((await send(body)).status,429);
+ assert.equal(calls,0);
+ store.releaseLock('symphony-cross-request-diagnostic','test-lock');
+ const response=await send(body);
+ assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');
+ assert.deepEqual(await response.json(),result);assert.equal(calls,1);
+ assert.equal(store.acquireLock('symphony-cross-request-diagnostic','test-lock',60000),true);
+ store.releaseLock('symphony-cross-request-diagnostic','test-lock');
+});
