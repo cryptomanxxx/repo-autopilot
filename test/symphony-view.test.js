@@ -133,7 +133,7 @@ test('cross-request diagnostic requires three manual ordered phases and correlat
   const second=read.onclick();release({...base,state:'read-reference',readBack:true});await second;
   assert.equal(finish.disabled,false);
   const third=finish.onclick();release({...base,state:'reference-passed',replayRejected:true,cleanup:true});await third;
-  assert.equal(calls.length,3);assert.deepEqual(calls.map(c=>c[1].phase),['record','read','finish']);assert.ok(calls.every(c=>c[0]==='/api/symphony/cross-request-diagnostic'&&c[1].repository==='owner/repo'));
+  assert.equal(calls.length,3);assert.deepEqual(calls.map(c=>c[1]),[{repository:'owner/repo',phase:'record'},{repository:'owner/repo',phase:'read',expectedRunId:base.runId},{repository:'owner/repo',phase:'finish',expectedRunId:base.runId}]);assert.ok(calls.every(c=>c[0]==='/api/symphony/cross-request-diagnostic'&&c[1].repository==='owner/repo'));
   assert.equal(JSON.parse(result.textContent).length,3);assert.match(status.textContent,/3\/3 phases passed/);assert.equal(record.disabled,true);
   clearSymphonyProbe();const stale=record.onclick();clearSymphonyProbe();release({...base,state:'recorded-reference'});await stale;assert.equal(result.hidden,true);
   const newRun=record.onclick();release({...base,state:'recorded-reference'});await newRun;
