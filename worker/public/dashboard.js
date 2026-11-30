@@ -5,9 +5,10 @@ import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './ca
 
 import {renderResearchPlan,resetResearchPlanView} from './research-plan.js?v=manifest-capacity';
 
+import {accumulateEvidence} from './research-evidence-pages.js?v=1';
 import {renderActivity} from './activity-stream.js?v=1';
 let activityChecking=false;
-let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0;
+let planSnapshot=null,planEpoch=0,planLoading=false,planVersion=null,planLastLoad=0,planPageError='';
 let researchSnapshot=null,researchEpoch=0,researchLoading=false,researchError=false;
 const $=id=>document.getElementById(id);
 const REFRESH_MS=180000,VERSION_MS=15000;
@@ -222,6 +223,7 @@ export function startDashboard(request,{isVisible,selected}) {
   $('refresh').onclick=()=>loadDashboard({fresh:true});
   $('research-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
   $('research-plan-refresh').onclick=()=>loadResearchPlan();
+  $('research-plan-more').onclick=()=>loadResearchPlan({more:true});
   $('activity-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
   $('research-period').onchange=()=>showResearch();
   $('copy-mcp').onclick=async()=>{try {await navigator.clipboard.writeText($('mcp-url').textContent);status('Connector address copied.');} catch {status('Select the address and copy it.');}};
@@ -280,7 +282,7 @@ export function clearResearch() {
   clearCapacityScenario();
   researchEpoch++;researchSnapshot=null;researchError=false;
   $('activity-refresh').disabled=false;
-  planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
+  planPageError='';planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('activity-results').replaceChildren();$('activity-status').textContent='';
   $('research-results').replaceChildren();$('research-status').textContent='';
@@ -291,20 +293,30 @@ function planVisible(){return !$('research-view').hidden&&!$('research-panel-pla
 function drawPlan(){
  renderResearchPlan({repository:repository(),snapshot:planSnapshot,container:$('research-plan-results'),status:$('research-plan-status')});
  $('research-plan-refresh').disabled=planLoading;
+ const more=$('research-plan-more');
+ more.hidden=planSnapshot?.state!=='loaded'||planSnapshot.evidencePage?.nextOffset==null;
+ more.disabled=planLoading;
+ $('research-plan-page-message').textContent=planPageError;
 }
-async function loadResearchPlan(){
+async function loadResearchPlan({more=false}={}){
  if(!api||!planVisible()||planLoading||!repository())return;
- const target=repository(),epoch=planEpoch;
- planLoading=true;if(planSnapshot?.state!=='loaded'){planSnapshot={repository:target,state:'loading'};drawPlan();}else $('research-plan-refresh').disabled=true;
+ const target=repository(),epoch=planEpoch,previous=more?planSnapshot:null;
+ if(more&&(previous?.state!=='loaded'||previous.evidencePage?.nextOffset==null))return;
+ planPageError='';planLoading=true;if(planSnapshot?.state!=='loaded')planSnapshot={repository:target,state:'loading'};drawPlan();
  try{
   const query='repo='+encodeURIComponent(target);
   const before=await api('/api/dashboard/version?'+query);
-  const result=await api('/api/research-plan?'+query,undefined,120000);
+  if(epoch!==planEpoch||target!==repository()||!planVisible())return;
+  if(more&&(before.version!==planVersion||Date.now()-planLastLoad>=REFRESH_MS)){planSnapshot=null;planPageError='Research evidence changed or expired. Refresh the plan before loading more.';return;}
+  const suffix=more?'&offset='+previous.evidencePage.nextOffset+'&sha='+encodeURIComponent(previous.sha):'';
+  const result=await api('/api/research-plan?'+query+suffix,undefined,120000);
   if(epoch!==planEpoch||target!==repository())return;
   if(result.repository!==target)throw new Error('Repository mismatch');
-  planSnapshot=result;planVersion=before.version;
- }catch{if(epoch===planEpoch&&target===repository())planSnapshot={repository:target,state:'error'};}
- finally{if(epoch===planEpoch&&target===repository()){planLoading=false;planLastLoad=Date.now();drawPlan();}}
+  if(more&&result.state!=='loaded'){planSnapshot={repository:target,state:'error'};planPageError='Evidence revision changed or page unavailable. Refresh the plan.';return;}
+  planSnapshot=result.state==='loaded'&&result.evidencePage?accumulateEvidence(previous,result):result;
+  planVersion=before.version;
+ }catch{if(epoch===planEpoch&&target===repository()){planSnapshot={repository:target,state:'error'};planPageError='Evidence page could not be verified. Refresh the plan.';}}
+ finally{if(epoch===planEpoch&&target===repository()){planLoading=false;if(!more)planLastLoad=Date.now();drawPlan();}}
 }
 let planVersionChecking=false;
 async function checkPlanVersion(){
