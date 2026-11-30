@@ -3,7 +3,7 @@ import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,l
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
 
-import {renderResearchPlan,resetResearchPlanView} from './research-plan.js?v=inline-progress';
+import {renderResearchPlan,resetResearchPlanView} from './research-plan.js?v=unified-history';
 
 import {collectEvidencePages,evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
 import {renderActivity} from './activity-stream.js?v=1';

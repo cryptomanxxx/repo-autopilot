@@ -268,6 +268,14 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     return json(200,{ok:true},{'Set-Cookie':cookie(sessionCookie,'')});
   }
   const body=await readJson(request);
+  if(url.pathname==='/api/symphony/cross-request-inspect') return run(async()=>{
+    if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
+    if(!body||Object.keys(body).length!==1||body.repository!==config.repository)throw new UserError(400,'Select the home repository.');
+    const lock=randomHex();
+    if(!await store.acquireLock('symphony-cross-request-diagnostic',lock,60000))throw new UserError(429,'A diagnostic is already running.');
+    try{return json(200,await store.inspectCrossRequestDiagnostic(),{'Cache-Control':'no-store'});}
+    finally{await store.releaseLock('symphony-cross-request-diagnostic',lock);}
+  });
   if(url.pathname==='/api/symphony/cross-request-diagnostic') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
     if(!body||body.repository!==config.repository||!['record','read','finish'].includes(body.phase)|| (body.phase==='record'?Object.keys(body).length!==2||Object.hasOwn(body,'expectedRunId'):Object.keys(body).length!==3||typeof body.expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(body.expectedRunId)))throw new UserError(400,'Select the home repository, diagnostic phase and expected run ID for read/finish.');

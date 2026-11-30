@@ -1,6 +1,6 @@
 import {agentActivityModel,agentObservationLabel} from './research-agent-view.js?v=1';
 import {evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
-import {mountResearchNetwork} from './research-network.js?v=progress-history';
+import {mountResearchNetwork} from './research-network.js?v=unified-history';
 import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=158';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
@@ -12,7 +12,8 @@ const stateLabel=i=>i.state==='unmapped'&&i.dependencyState==='waiting'?'Awaitin
 const progressRefs=i=>[...(i.progressEvidence||[])].sort((a,b)=>b.pr-a.pr);
 const liveRefs=i=>[...(i.livePulls||[])].sort((a,b)=>b.pr-a.pr);
 // Keep large cards compact; the milestone inspector retains every historical link.
-const compactProgress=i=>progressRefs(i).length>4?progressRefs(i).slice(0,3):progressRefs(i);
+const historyRefs=i=>[...progressRefs(i).map(p=>({...p,kind:'progress'})),...liveRefs(i).map(p=>({...p,kind:'live'})),...(Number.isSafeInteger(i.pr)&&i.pr>0?[{pr:i.pr,state:i.state,kind:'completion'}]:[])].sort((a,b)=>b.pr-a.pr);
+const compactProgress=i=>historyRefs(i).length>4?historyRefs(i).slice(0,3):historyRefs(i);
 const evidenceLabel=p=>({merged:'Merged',open:'Open',unverified:'Unverified'})[p.state]||'Unverified';
 const dependencyLabel=i=>({unknown:'Prerequisites not fully declared',waiting:'Waiting for prerequisite merge evidence','merge-prerequisites-met':'Declared merge prerequisites met'})[i.dependencyState]||'Prerequisites not assessed';
 export function researchGraphLayout(groups){
@@ -148,7 +149,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    for(const g of visible){
     const section=el('section',undefined,'rp-track');section.append(el('h4',g.title),source(g));
     const list=el('ul');
-    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));for(const p of progressRefs(i))row.append(link(' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));for(const p of liveRefs(i))row.append(link(' Live PR #'+p.pr+' (declared)',base+'/pull/'+p.pr));if(agentRefs(i).length)row.append(el('span',' · '+agentRefs(i).length+' reference agent observations'));mark(row,i);list.append(row);}
+    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;for(const p of historyRefs(i))row.append(link(p.kind==='completion'?' PR #'+p.pr:p.kind==='live'?' Live PR #'+p.pr+' (declared)':' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));if(agentRefs(i).length)row.append(el('span',' · '+agentRefs(i).length+' reference agent observations'));mark(row,i);list.append(row);}
     section.append(list);panel.append(section);
    }
    updateSummary();return;
@@ -182,14 +183,9 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
     if(a.pr!==null)entry.append(link(' · Reported PR #'+a.pr,base+'/pull/'+a.pr));
     detail.append(entry);
    }
-   if(item.pr!==null)detail.append(link('View PR #'+item.pr,base+'/pull/'+item.pr));
-   if(liveRefs(item).length){
-    detail.append(el('h4','Live PR declarations'),el('p','Declared by PR author, not verified task assignment or completion.','muted small'));
-    for(const p of liveRefs(item))detail.append(link('Live PR #'+p.pr+' — Open',base+'/pull/'+p.pr));
-   }
-   if(progressRefs(item).length){
-    detail.append(el('h4','Partial implementation evidence'),el('p','Progress PRs do not satisfy milestone completion or dependency gates.','muted small'));
-    for(const p of progressRefs(item))detail.append(link('Progress PR #'+p.pr+' — '+evidenceLabel(p),base+'/pull/'+p.pr));
+   if(historyRefs(item).length){
+    detail.append(el('h4','PR evidence'),el('p','Progress PRs do not satisfy milestone completion or dependency gates. Live declarations are not verified assignments.','muted small'));
+    for(const p of historyRefs(item))detail.append(link(p.kind==='completion'?'View PR #'+p.pr:p.kind==='live'?'Live PR #'+p.pr+' — Open':'Progress PR #'+p.pr+' — '+evidenceLabel(p),base+'/pull/'+p.pr));
    }
   }
   function makeNode(i){
@@ -200,21 +196,23 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
   function wrapNode(i){
    const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;card.dataset.live=String(liveRefs(i).length>0);
    card.append(makeNode(i));
-   if(Number.isSafeInteger(i.pr)&&i.pr>0){const a=link('PR #'+i.pr,base+'/pull/'+i.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+i.pr+' for '+i.id+' on GitHub (new tab)');card.append(a);}
-   const all=progressRefs(i),shown=compactProgress(i);
+   const all=historyRefs(i),shown=compactProgress(i);
    const progressLink=p=>{
+    if(p.kind==='completion'){const a=link('PR #'+p.pr,base+'/pull/'+p.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+p.pr+' for '+i.id+' on GitHub (new tab)');return a;}
+    if(p.kind==='live'){const a=link('PR #'+p.pr+' · Open (declared)',base+'/pull/'+p.pr);a.className='rp-node-pr rp-live-pr';return a;}
     const a=link('PR #'+p.pr+' · '+evidenceLabel(p),base+'/pull/'+p.pr);a.className='rp-node-pr rp-progress-pr';
     a.setAttribute('aria-label','Open progress PR #'+p.pr+' for '+i.id+' ('+evidenceLabel(p)+')');return a;
    };
    if(shown.length<all.length){
     const history=el('div',undefined,'rp-progress-history');
-    const more=button('View all '+all.length+' progress PRs',()=>{
+    const allLabel='View all '+all.length+(all.every(p=>p.kind==='progress')?' progress PRs':' PRs');
+    const more=button(allLabel,()=>{
      const expanded=!view.expandedProgress.has(i.id);
      if(expanded)view.expandedProgress.add(i.id);else view.expandedProgress.delete(i.id);
      history.replaceChildren(...(expanded?all:shown).map(progressLink));
      history.dataset.expanded=String(expanded);
      more.setAttribute('aria-expanded',String(expanded));
-     more.textContent=expanded?'Show latest 3 PRs':'View all '+all.length+' progress PRs';
+     more.textContent=expanded?'Show latest 3 PRs':allLabel;
     });
     more.className='rp-node-pr rp-progress-toggle';more.setAttribute('aria-expanded','false');
     const expanded=view.expandedProgress.has(i.id);
@@ -222,7 +220,6 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
     more.setAttribute('aria-expanded',String(expanded));if(expanded)more.textContent='Show latest 3 PRs';
     card.append(more,history);
    }else for(const p of shown)card.append(progressLink(p));
-   for(const p of liveRefs(i)){const a=link('PR #'+p.pr+' · Open (declared)',base+'/pull/'+p.pr);a.className='rp-node-pr rp-live-pr';card.append(a);}
    if(i.pr===null&&!progressRefs(i).length&&!liveRefs(i).length)card.append(el('span',i.dependencyState==='waiting'?'Awaiting prerequisites':'No PR assigned','rp-node-no-pr'));
    mark(card,i);return card;
   }
@@ -236,9 +233,9 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
     for(const entry of column.items){
      const card=makeNode(entry.item);card.className+=' rp-board-card';
      card.append(el('span',entry.track,'rp-board-track'));
-     if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));for(const p of compactProgress(entry.item))card.append(el('span','Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
-     if(compactProgress(entry.item).length<progressRefs(entry.item).length)card.append(el('span','Select to view all '+progressRefs(entry.item).length+' progress PRs','rp-board-track'));
-     for(const p of liveRefs(entry.item))card.append(el('span','Live PR #'+p.pr+' · Open (declared)','rp-board-track'));card.dataset.live=String(liveRefs(entry.item).length>0);mark(card,entry.item);section.append(card);
+     for(const p of compactProgress(entry.item))card.append(el('span',p.kind==='completion'?'PR #'+p.pr:p.kind==='live'?'Live PR #'+p.pr+' · Open (declared)':'Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
+     if(compactProgress(entry.item).length<historyRefs(entry.item).length)card.append(el('span','Select to view all '+historyRefs(entry.item).length+' PRs','rp-board-track'));
+     card.dataset.live=String(liveRefs(entry.item).length>0);mark(card,entry.item);section.append(card);
     }
     board.append(section);
    }

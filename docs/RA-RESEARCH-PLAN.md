@@ -285,3 +285,8 @@ Operator screenshot after #198 showed the compact card and #195–197 links, but
 ## RA-GRAPH-06E2 — Server-side recovery binding
 
 PR #199 merged and registered as partial graph progress. Require explicit expectedRunId (32 lowercase hex characters) for read and finish across UI, owner-only home-repository API, Durable Object RPC and isolated diagnostic storage. Record must omit the ID; server generates it. Reject mismatches before journal construction or phase mutation; retain existing single-flight lock and transaction checks. Tests cover missing/malformed/wrong IDs, stale IDs after a new run, successful read/finish and disk-backed process replacement. Old clients must reload; interrupted slots are not automatically deleted. No live authority, new resources or production restart. CI and production qualification pending. Next: safe interrupted-state inspection and recovery.
+
+
+## RA-GRAPH-06E3 — Interrupted state inspection (backend increment)
+
+PR #200 merged and registered as partial progress. Add owner-only home-repository POST inspection using existing diagnostic lock; return empty, incomplete, occupied metadata or blocked, without journal construction or diagnostic mutation. Occupied metadata is not proof of recoverability; read must revalidate journal. No automatic cleanup or resume. UI integration and partial-slot recovery remain separate gates. Also unify completion, progress and provisional open PR ordering by descending number in graph/network/board/list/inspector; retain evidence labels and compact expandable history. CI and production verification pending. No new resources or permissions.
