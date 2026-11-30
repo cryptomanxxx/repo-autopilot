@@ -1,0 +1,104 @@
+{
+  "date": "2026-11-30",
+  "source": "Transcribed operator screenshots; not raw HTTP capture or independent database/lifecycle telemetry",
+  "associatedMainRevision": "f509826a18d954e063e96ec72b5f88df3d15900d",
+  "deployedRevisionIndependentlyVerified": false,
+  "experiment": {
+    "number": 7,
+    "localDisplayTime": "19:42–19:51 Europe/Stockholm",
+    "method": "Intentional partial setup, manual inspection, recovery, readback, replay rejection, cleanup and separate final inspection. No forced restart.",
+    "actualProcessRestartVerified": false,
+    "results": [
+      {
+        "phase": "inspect",
+        "state": "empty",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "3ff22e650c3a3a85c62568a493e5452b"
+      },
+      {
+        "phase": "prepare",
+        "state": "partial-prepared",
+        "runId": "cfe1cd209b500160d0b155ceb124d205",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "5b5a1d5709775942401dd279fa28ee5f"
+      },
+      {
+        "phase": "inspect",
+        "state": "incomplete",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "fdd462e9c2eff2362a4ed9e800ee79d8",
+        "runId": "cfe1cd209b500160d0b155ceb124d205",
+        "recoveryCandidate": true
+      },
+      {
+        "phase": "recover",
+        "state": "recovered-reference",
+        "runId": "cfe1cd209b500160d0b155ceb124d205",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "6b6147c20d560b9ec30acf7687ec2e3f"
+      },
+      {
+        "phase": "read",
+        "state": "read-reference",
+        "runId": "cfe1cd209b500160d0b155ceb124d205",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "505066bb48fd8519dc79d8f70b431522",
+        "readBack": true
+      },
+      {
+        "phase": "finish",
+        "state": "reference-passed",
+        "runId": "cfe1cd209b500160d0b155ceb124d205",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "adf6c839b3955438bf2efecb74944991",
+        "replayRejected": true,
+        "cleanup": true
+      },
+      {
+        "phase": "inspect",
+        "state": "empty",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "instanceId": "cbe2a4183b0ade1f6eeef66644898397"
+      }
+    ],
+    "displayTimes": [
+      "19:42",
+      "19:43",
+      "19:44",
+      "19:46",
+      "19:47",
+      "19:49",
+      "19:50–19:51"
+    ],
+    "distinctInstanceMarkers": 7,
+    "distinctRunBoundInstanceMarkers": 5,
+    "limitations": [
+      "One observed synthetic run; all authority flags false.",
+      "Markers are self-reported ephemeral JavaScript object lifetime identifiers, not physical host identifiers or independent lifecycle telemetry.",
+      "Empty inspections are not bound to a run ID.",
+      "No actual process termination, physical restart, cause of marker changes, or live agent recovery established.",
+      "Original screenshots remain conversation evidence; no raw signed packet, HTTP capture or database snapshots archived."
+    ]
+  }
+}
