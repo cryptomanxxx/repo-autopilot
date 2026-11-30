@@ -45,6 +45,25 @@ const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
 let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false,crossCandidate=null,crossEmptyRepo=null,crossPreparedRun=null;
 const crossPhases=['record','read','finish'];
+// Optional for rolling deployment compatibility; missing markers never establish continuity.
+function instanceEvidence(r){
+  if(r.instanceId===undefined)return {};
+  if(typeof r.instanceId!=='string'||! /^[a-f0-9]{32}$/.test(r.instanceId))throw Error('Invalid instance marker');
+  return {instanceId:r.instanceId};
+}
+function renderCrossInstances(){
+  const target=$('symphony-cross-instance'),latest=crossResults.at(-1);
+  if(!latest){target.textContent='No instance evidence in this view.';return;}
+  if(!latest.instanceId){target.textContent='Instance marker unavailable in latest response; no continuity inference.';return;}
+  const previous=crossResults.at(-2);
+  const related=latest.runId?crossResults.slice(0,-1).filter(x=>x.runId===latest.runId&&x.instanceId):[];
+  const changed=related.some(x=>x.instanceId!==latest.instanceId);
+  let summary='Latest JavaScript instance: '+latest.instanceId+'. ';
+  if(changed)summary+='Different instance markers observed for this run ID. ';
+  else if(previous?.instanceId===latest.instanceId&&previous.runId===latest.runId&&latest.runId)summary+='Same instance marker in consecutive responses for this run ID. ';
+  else summary+='No instance change established for this response. ';
+  target.textContent=summary+'Self-reported lifetime markers; physical restart and cause not verified.';
+}
 function crossButtons(){
   $('symphony-cross-inspect').disabled=crossBusy;
   for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage;
@@ -63,7 +82,7 @@ function crossButtons(){
 function crossClearSetup(){crossEmptyRepo=null;$('symphony-cross-setup-confirm').checked=false;}
 function crossClearCandidate(){crossCandidate=null;$('symphony-cross-confirm').checked=false;}
 export function clearSymphonyProbe(){
-  crossRun=null;crossStage=0;crossResults=[];crossRecovered=false;crossPreparedRun=null;crossClearSetup();crossClearCandidate();crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
+  crossRun=null;crossStage=0;crossResults=[];renderCrossInstances();crossRecovered=false;crossPreparedRun=null;crossClearSetup();crossClearCandidate();crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
   $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
@@ -144,7 +163,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       if(r.state==='occupied'&&(typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||!['recorded','read'].includes(r.phase)))throw Error('Invalid metadata');
       if(r.recoveryCandidate!==undefined&&(r.recoveryCandidate!==true||r.state!=='incomplete'||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)))throw Error('Invalid recovery metadata');
       if(crossPreparedRun!==null&&(r.recoveryCandidate!==true||r.runId!==crossPreparedRun))throw Error('Prepared experiment not confirmed; clear scope and inspect manually');
-      const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+      const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,...instanceEvidence(r)};
       if(r.recoveryCandidate===true){
         crossPreparedRun=null;crossCandidate=r.runId;safe.runId=r.runId;safe.recoveryCandidate=true;
         message.textContent='Partial experiment candidate found. Confirm recovery explicitly; no signature validity established yet.';
@@ -156,7 +175,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       }else message.textContent='Inspection '+r.state+'. Stop: no automatic recovery or deletion.';
       // Retain already displayed evidence; an inspection is not a successful diagnostic phase.
       crossResults.push({phase:'inspect',...safe,...(r.state==='occupied'?{storedPhase:r.phase,phase:'inspect'}:{})});
-      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;renderCrossInstances();
     }catch{if(current())message.textContent='Inspection unavailable or invalid. Stop: retry inspection manually.';}
     finally{crossBusy=false;crossButtons();}
   };
@@ -172,9 +191,10 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       const r=await api('/api/symphony/cross-request-prepare',{repository:repo,confirmPartialSetup:true},45000);
       if(!current())return;
       if(!r||r.state!=='partial-prepared'||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid preparation');
+      const marker=instanceEvidence(r);
       crossPreparedRun=r.runId;
-      crossResults.push({phase:'prepare',state:r.state,runId:r.runId,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
-      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      crossResults.push({phase:'prepare',state:r.state,runId:r.runId,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,...marker});
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;renderCrossInstances();
       message.textContent='Partial synthetic experiment prepared deliberately. Save evidence, then inspect stored experiment manually. No actual process interruption.';
     }catch{if(current())message.textContent='Preparation blocked, unavailable or invalid. Inspect before any retry; isolated storage may remain.';}
     finally{crossBusy=false;crossButtons();}
@@ -191,9 +211,10 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       const r=await api('/api/symphony/cross-request-recover',{repository:repo,expectedRunId:expectedRun,confirmRecovery:true},45000);
       if(!current())return;
       if(!r||r.state!=='recovered-reference'||r.runId!==expectedRun||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Recovery not verified');
+      const marker=instanceEvidence(r);
       crossRun=expectedRun;crossRecovered=true;crossStage=1;
-      crossResults.push({phase:'recover',state:r.state,runId:expectedRun,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
-      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      crossResults.push({phase:'recover',state:r.state,runId:expectedRun,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,...marker});
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;renderCrossInstances();
       message.textContent='Original signed synthetic observation recovered. Manually read and revalidate before finish. No live agent or restart verified.';
     }catch{if(current())message.textContent='Recovery blocked, unavailable or invalid. Inspect again before any retry; no automatic cleanup.';}
     finally{crossBusy=false;crossButtons();}
@@ -212,11 +233,11 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       if(r.state==='blocked')throw Error('Blocked diagnostic');
       const states=['recorded-reference','read-reference','reference-passed'];
       if(r.state!==states[i]||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||(i>0&&r.runId!==expectedRun)||(i===1&&r.readBack!==true)||(i===2&&(r.replayRejected!==true||r.cleanup!==true)))throw Error('Invalid phase result');
-      const safe={phase,state:r.state,runId:r.runId,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+      const safe={phase,state:r.state,runId:r.runId,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,...instanceEvidence(r)};
       if(i===1)safe.readBack=true;
       if(i===2){safe.replayRejected=true;safe.cleanup=true;}
       crossRun=r.runId;crossResults.push(safe);crossStage=i+1;
-      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;renderCrossInstances();
       message.textContent=i===2?(crossRecovered?'Recovered synthetic experiment: readback and replay protection passed; isolated cleanup reported. Original record response and actual Durable Object restart not verified in this view.':'3/3 phases passed — cross-request synthetic persistence observed; live agents and actual Durable Object restart not verified.'):'Phase '+(i+1)+' passed. Continue manually; isolated diagnostic data remains stored.';
     }catch{if(current()){crossStage=3;message.textContent='Phase blocked, unavailable or invalid. Stop: diagnostic storage may remain. Inspect before retrying.';}}
     finally{crossBusy=false;crossButtons();}
