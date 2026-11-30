@@ -7,8 +7,9 @@ const prefix='diagnostic_cross_v1_',meta=prefix+'experiment';
 const names=[meta,...tables.map(t=>prefix+t)];
 const base=()=>({state:'blocked',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
-export async function crossRequestDiagnostic(sql,tx,phase){
+export async function crossRequestDiagnostic(sql,tx,phase,expectedRunId){
  const result=base();
+ if(phase==='record'?expectedRunId!==undefined:!['read','finish'].includes(phase)||typeof expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(expectedRunId))return result;
  const exists=t=>sql.exec('SELECT name FROM sqlite_master WHERE name=?',t).toArray().length===1;
  const isolated={exec(q,...args){
   if(typeof q!=='string'||! /^(CREATE TABLE IF NOT EXISTS|SELECT|INSERT INTO|UPDATE) /.test(q)||!tables.some(t=>new RegExp('\\b'+t+'\\b').test(q))||q.includes(';'))throw Error('Unexpected SQL');
@@ -37,7 +38,9 @@ export async function crossRequestDiagnostic(sql,tx,phase){
    return {...result,state:'recorded-reference',runId};
   }
   if(!['read','finish'].includes(phase))return result;
-  const m=readMeta(),j=new SymphonyJournal(isolated,tx),receiver=new SymphonyObservationJournal(isolated,tx,()=>3000);
+  const m=readMeta();
+  if(m.run_id!==expectedRunId)return result;
+  const j=new SymphonyJournal(isolated,tx),receiver=new SymphonyObservationJournal(isolated,tx,()=>3000);
   const s=j.load(),receipts=receiver.receipts(),history=j.history();
   const valid=s?.sessionId===m.run_id&&s.revision===2&&s.agents.length===1&&s.agents[0].status==='running'&&receipts.length===1&&receipts[0].sessionId===m.run_id&&receipts[0].revision===2&&history.length===3;
   if(!valid)return result;
