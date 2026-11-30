@@ -13,14 +13,21 @@
     "replyControlVisible": true
   },
   "operatorReported": {
-    "savedDraftSurvivedPageReload": true
+    "savedDraftSurvivedPageReload": true,
+    "crossRepositoryIsolationPassed": true,
+    "savedReplySurvivedPageReload": true
   },
   "notVerified": [
-    "cross-repository isolation in production",
-    "reply save and reload",
     "independent raw API or storage inspection",
     "authenticated agent messages"
   ],
   "referenceOnly": true,
-  "dispatchAuthorized": false
+  "dispatchAuthorized": false,
+  "followUp": {
+    "date": "2026-11-30",
+    "source": "operator report in chat",
+    "crossRepositoryIsolation": "passed",
+    "replyReloadPersistence": "passed",
+    "details": "Exact second repository, reply sequence and raw HTTP evidence not supplied."
+  }
 }
