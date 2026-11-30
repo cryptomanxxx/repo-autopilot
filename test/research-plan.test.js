@@ -503,3 +503,20 @@ test('refresh preserves previous graph baseline until accumulated result is comm
   assert.equal(descendants(container).filter(n=>n.dataset.change).length,1);
  }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+ test('agent reference visualization validates scope and never changes milestone evidence',async()=>{
+ const {agentActivityModel}=await import('../worker/public/research-agent-view.js');
+ const snapshot=await readResearchPlan(client(merged),repository);
+ const a={repository,planSha:sha,state:'reference',sessionId:'session-1',sessionRevision:2,observedAt:3000,liveVerified:false,dispatchAuthorized:false,activities:[{agentId:'agent-1',milestoneId:'two',status:'running',pr:42,observedAt:2000}]};
+ snapshot.agentActivity=a;
+ assert.equal(agentActivityModel(snapshot).byMilestone.get('two')[0].agentId,'agent-1');
+ for(const patch of [{repository:'other/repo'},{planSha:'b'.repeat(40)},{liveVerified:true},{dispatchAuthorized:true},{activities:[...a.activities,...a.activities]},{activities:[{...a.activities[0],milestoneId:'unknown'}]}])assert.equal(agentActivityModel({...snapshot,agentActivity:{...a,...patch}}).byMilestone.size,0);
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const container=fakeNode('div'),status=fakeNode('p');renderResearchPlan({repository,snapshot,container,status});
+  const nodes=descendants(container).filter(n=>n.className==='rp-node');assert.equal(nodes[1].dataset.state,'unmapped');nodes[1].onclick();
+  assert.ok(descendants(container).some(n=>n.textContent.includes('agent-1 · running at observation (reference only)')));
+  assert.ok(descendants(container).some(n=>n.href==='https://github.com/'+repository+'/pull/42'));
+  assert.ok(descendants(container).some(n=>n.textContent.includes('live agents not verified')));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+ });
