@@ -34,7 +34,7 @@ export async function storageDiagnostic(sql,transaction){
   // Inject a synchronous failure after the session/history writes but before receipt insertion.
   const second=await encodeSignedObservation({...o,sessionRevision:2,agentRevision:2,status:'completed'},keys.privateKey);
   let injected=false;
-  const failing={exec(q,...args){if(q.startsWith('INSERT INTO symphony_observation_receipts ')){injected=true;throw Error('Synthetic rollback fault');}return isolated.exec(q,...args);}};
+  const failing={exec(q,...args){if(/^INSERT INTO symphony_observation_receipts\s*\(/.test(q)){injected=true;throw Error('Synthetic rollback fault');}return isolated.exec(q,...args);}};
   const faultReceiver=new SymphonyObservationJournal(failing,transaction,()=>3000);
   const rejected=await receiveObservationReference(second,faultReceiver);
   result.checks.rollback=injected&&rejected.state==='blocked'&&JSON.stringify(reopened.load())===JSON.stringify(before)&&JSON.stringify(reopened.history())===JSON.stringify(history)&&JSON.stringify(reader.receipts())===JSON.stringify(receipts);
