@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeBlocker,CODEX_ACTIONS,findingStatus,renderPull} from '../worker/public/dashboard-view.js';
+import {mergeBlocker,CODEX_ACTIONS,findingStatus,renderPull,codexHeadDisplay,renderCodexHead} from '../worker/public/dashboard-view.js';
 
 test('the dashboard offers merging only after a Codex 👍 and with no known blocker',()=>{
   const pr={codex:{state:'clear'},readiness:{state:'unknown',reasons:['GitHub merge eligibility is not confirmed']}};
@@ -159,4 +159,30 @@ test('rendered rejected PR exposes enabled retry and keeps merge blocked',()=>{
     assert.equal(clicked.action.retry,true);
     assert.equal(clicked.item.codex.retryAnchor,anchor);
   } finally {if(previous===undefined) delete globalThis.document;else globalThis.document=previous;}
+});
+
+test('Codex current-head display distinguishes exact SHA, prefix, stale and incomplete evidence',()=>{
+ const head='abcdef0123456789abcdef0123456789abcdef01';
+ const pr={headSha:head,codex:{state:'clear',commit:head},progress:{truncated:false}};
+ assert.equal(codexHeadDisplay(pr).state,'clear');
+ assert.equal(codexHeadDisplay({...pr,codex:{state:'clear',commit:head.slice(0,7)}}).state,'unknown');
+ assert.equal(codexHeadDisplay({...pr,codex:{state:'clear',commit:'b'.repeat(40)}}).state,'pending');
+ for(const state of ['running','requested'])assert.equal(codexHeadDisplay({...pr,codex:{state,commit:head}}).state,'pending');
+ assert.equal(codexHeadDisplay({...pr,codex:{state:'findings',commit:head}}).state,'findings');
+ assert.equal(codexHeadDisplay({...pr,codex:{state:'clear'}}).state,'unknown');
+ assert.equal(codexHeadDisplay({...pr,progress:{truncated:true}}).state,'unknown');
+ assert.equal(codexHeadDisplay({...pr,detailError:'Unavailable'}).state,'unknown');
+});
+test('Codex panel shows original prefix instead of inventing full reviewed SHA',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>({tag,children:[],append(...nodes){this.children.push(...nodes);}})};
+ try{
+  const head='a'.repeat(40);
+  const panel=renderCodexHead({headSha:head,codex:{state:'clear',commit:'aaaaaaa'}});
+  const walk=n=>[n,...n.children.flatMap(walk)];
+  const nodes=walk(panel);
+  assert.ok(nodes.some(n=>n.textContent==='aaaaaaa (prefix)'));
+  assert.ok(nodes.some(n=>n.textContent.includes('full SHA unverified')));
+  assert.ok(!nodes.some(n=>n.className==='codex-status codex-clear'));
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
 });
