@@ -1,3 +1,4 @@
+import {integrationDiagnostic} from './agent-integration-diagnostic.js';
 import {createDiagnosticInstance} from './diagnostic-instance.js';
 import {crossRequestDiagnostic,inspectCrossRequestDiagnostic,recoverPartialDiagnostic,preparePartialDiagnostic} from './agent-cross-request-diagnostic.js';
 import {storageDiagnostic} from './agent-storage-diagnostic.js';
@@ -11,6 +12,7 @@ import {handle} from './app.js';
 // One SQLite-backed Durable Object holds sessions, conversations and locks for the single owner.
 export class ChatStore extends DurableObject {
   #diagnosticInstance=createDiagnosticInstance();
+  #integrationBusy=false;
   constructor(ctx,env) {super(ctx,env);this.logic=new ChatStoreLogic(ctx.storage.sql);}
   async createSession(session) {this.logic.createSession(session);await this.scheduleSessionPurge();}
   // Wakes when the next session holding GitHub tokens expires, to remove it.
@@ -22,6 +24,14 @@ export class ChatStore extends DurableObject {
   }
   async alarm() {this.logic.purgeSessions();await this.scheduleSessionPurge();}
   readSymphonyReference(){return readSymphonyReference(this.ctx.storage.sql);}
+  async observationIntegrationDiagnostic(){
+    // A durable HTTP lease can expire during asynchronous crypto. Never allow
+    // concurrent ownership of the fixed integration namespace in this instance.
+    if(this.#integrationBusy)return {state:'blocked',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:{reservationExcluded:false,signedIngestion:false,receiptProjection:false,replayRejected:false,revocationDowngrade:false,cleanup:false}};
+    this.#integrationBusy=true;
+    try{return await integrationDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
+    finally{this.#integrationBusy=false;}
+  }
   observationStorageDiagnostic(){return storageDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
   #runCrossDiagnostic(operation){
     // Preserve the per-instance busy guard across asynchronous crypto.
