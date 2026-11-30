@@ -1,3 +1,4 @@
+import {observationRuntimeDiagnostic} from './agent-observation-runtime.js';
 import {readJournalActivity} from './symphony-journal-bridge.js';
 import {probeAgentCI} from './agent-ci-probe.js';
 import {inspectOciConnection} from './oci-connection-status.js';
@@ -267,6 +268,14 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     return json(200,{ok:true},{'Set-Cookie':cookie(sessionCookie,'')});
   }
   const body=await readJson(request);
+  if(url.pathname==='/api/symphony/observation-diagnostic') return run(async()=>{
+    if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
+    if(!body||Object.keys(body).length!==1||body.repository!==config.repository)throw new UserError(400,'Select the home repository.');
+    const lock=randomHex();
+    if(!await store.acquireLock('symphony-observation-diagnostic',lock,60000))throw new UserError(429,'A diagnostic is already running.');
+    try{return json(200,await observationRuntimeDiagnostic(),{'Cache-Control':'no-store'});}
+    finally{await store.releaseLock('symphony-observation-diagnostic',lock);}
+  });
   if(url.pathname==='/api/symphony/ci-probe') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
     if(body.repository!==config.repository||!Number.isSafeInteger(body.number)||body.number<1||body.number>999999999)throw new UserError(400,'Select an open PR in the home repository.');
