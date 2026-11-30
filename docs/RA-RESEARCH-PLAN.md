@@ -405,3 +405,8 @@ PR #221 merged and registered as partial progress. Associated main revision 7813
 ## RA-GRAPH-06E24 — Persistent agent identity and trust lifecycle contract
 
 PR #222 merged and registered as partial progress. Define proposed separate persistent principal, identity key generation, assignment key and single-use enrollment challenge; explicit controller approval, proof of possession, monotonic revisions, atomic rotation and terminal revocation, clock fencing, bounded registry and fail-closed recovery. See [RA-GRAPH-06E24-AGENT-IDENTITY-TRUST.md](RA-GRAPH-06E24-AGENT-IDENTITY-TRUST.md). Existing v1 observation protocol remains unchanged. This is a design contract, not implemented identity enrollment or live authority. Next implement a pure lifecycle reference and deterministic tests. No runtime changes or new cloud resources. RA-GRAPH-06 remains partial; RA-GRAPH-07 remains dependent.
+
+
+## Parallel research tracks — work selection checkpoint
+
+PR #223 merged and registered as partial progress. Organize existing milestones into five parallel research tracks in [RA-PARALLEL-RESEARCH-TRACKS.md](RA-PARALLEL-RESEARCH-TRACKS.md). Park identity/trust at E24; resume E25 when selected. Recommend switching to RA-GRAPH-09 read-only repository activity stream, independently gated by completed RA-GRAPH-01. No dependency or acceptance changes; RA-GRAPH-06 remains partial and RA-GRAPH-07 remains dependent. No runtime changes or new cloud resources.
