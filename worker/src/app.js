@@ -209,7 +209,10 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     // The home repository needs no installation discovery; other repositories retain
     // the smaller read budget to leave room for access checks.
     const readLimit=repository.toLowerCase()===config.repository.toLowerCase()?HOME_PLAN_READ_LIMIT:DEFAULT_PLAN_READ_LIMIT;
-    return json(200,await readResearchPlanWithOpenPulls(github(repository),repository,{readLimit}));
+    const offsetText=url.searchParams.get('offset'),expectedSha=url.searchParams.get('sha');
+    const offset=offsetText===null?0:Number(offsetText);
+    if(offsetText!==null&&!/^(0|[1-9][0-9]{0,2})$/.test(offsetText)||!Number.isSafeInteger(offset)||offset<0||offset>=120||offset%readLimit!==0||offset>0&&expectedSha===null||expectedSha!==null&&!/^[a-f0-9]{40}$/.test(expectedSha))throw new UserError(400,'Invalid evidence page.');
+    return json(200,await readResearchPlanWithOpenPulls(github(repository),repository,{readLimit,offset,expectedSha}));
   });
   if(request.method==='GET'&&url.pathname==='/api/cloud/status') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Cloud status is owner-only.');
