@@ -56,3 +56,18 @@ export async function crossRequestDiagnostic(sql,tx,phase,expectedRunId){
   return {...result,state:'reference-passed',runId:m.run_id,replayRejected:true,cleanup:true};
  }catch{return result;}
 }
+
+// Read-only bounded inspection. Never instantiate journals (constructors issue DDL).
+export function inspectCrossRequestDiagnostic(sql,tx){
+ const result=base();
+ try{return tx(()=>{
+  const present=names.filter(t=>sql.exec('SELECT name FROM sqlite_master WHERE type=? AND name=?','table',t).toArray().length===1);
+  if(!present.length)return {...result,state:'empty'};
+  if(present.length!==names.length)return {...result,state:'incomplete'};
+  const rows=sql.exec('SELECT run_id,phase,length(wire) AS wire_length FROM '+meta+' LIMIT 2').toArray();
+  const m=rows[0];
+  if(rows.length!==1||!m||typeof m.run_id!=='string'||! /^[a-f0-9]{32}$/.test(m.run_id)||!['recorded','read'].includes(m.phase)||!Number.isSafeInteger(m.wire_length)||m.wire_length<2||m.wire_length>8192||m.wire_length%2)return {...result,state:'incomplete'};
+  // Metadata is not evidence that the underlying journal is valid. Read must revalidate it.
+  return {...result,state:'occupied',runId:m.run_id,phase:m.phase};
+ });}catch{return result;}
+}
