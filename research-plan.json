@@ -340,7 +340,7 @@
         {
           "id": "RA-ARS-02",
           "label": "Research Discussion Forum",
-          "pr": null,
+          "pr": 240,
           "dependsOn": [
             "RA-ARS-01"
           ],
