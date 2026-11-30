@@ -290,3 +290,8 @@ PR #199 merged and registered as partial graph progress. Require explicit expect
 ## RA-GRAPH-06E3 — Interrupted state inspection (backend increment)
 
 PR #200 merged and registered as partial progress. Add owner-only home-repository POST inspection using existing diagnostic lock; return empty, incomplete, occupied metadata or blocked, without journal construction or diagnostic mutation. Occupied metadata is not proof of recoverability; read must revalidate journal. No automatic cleanup or resume. UI integration and partial-slot recovery remain separate gates. Also unify completion, progress and provisional open PR ordering by descending number in graph/network/board/list/inspector; retain evidence labels and compact expandable history. CI and production verification pending. No new resources or permissions.
+
+
+## RA-GRAPH-06E4 — Recovery control interface
+
+PR #201 merged and registered as partial progress. Manual inspection in Symphony uses the existing owner-scoped endpoint and same client single-flight gate. Empty permits a new run; occupied metadata binds the run ID and enables manual read/revalidation even if stored phase is read; incomplete/blocked/invalid responses disable phase actions until another inspection. Finish remains explicit and requires successful current-view read. Preserve displayed evidence during inspection, sanitize metadata, suppress stale results after scope clear, and distinguish recovered read/finish from original three-phase evidence. No automatic cleanup, new resources or live execution. Browser evidence remains ephemeral; save before reload. CI/production verification pending; partial-slot repair and abrupt interruption qualification remain open.
