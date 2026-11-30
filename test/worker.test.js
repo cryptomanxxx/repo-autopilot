@@ -1757,3 +1757,48 @@ test('integration diagnostic requires owner confirmation and releases its lease 
  assert.equal(store.acquireLock(lock,'after-failure',60000),true);
  store.releaseLock(lock,'after-failure');
 });
+
+
+test('owner forum API requires fresh installation, stable identity, explicit save and CSRF',async()=>{
+ const {env,store}=environment(),auth=await session(env,github({calls:[]}));
+ let installed=true,repoId=123,calls=0;
+ const fetchImpl=async url=>{
+  calls++;
+  const ok=value=>new Response(JSON.stringify(value));
+  if(url.includes('/user/installations?'))return ok({installations:[{id:1}]});
+  if(url.includes('/user/installations/1/repositories'))return ok({repositories:installed?[{full_name:'Owner/Repo'},{full_name:'owner/other'}]:[]});
+  if(url.toLowerCase()==='https://api.github.com/repos/owner/repo')return ok({id:repoId,full_name:'Owner/Repo'});
+  if(url==='https://api.github.com/repos/owner/other')return ok({id:456,full_name:'owner/other'});
+  throw Error('Unexpected request');
+ };
+ const records=new Map();
+ store.appendOwnerForum=(hash,owner,id,draft)=>{
+  assert.equal(owner,'owner');assert.ok(store.getSession(hash));
+  const record={...draft,repository:'github/'+id,provenance:'owner-saved-draft',dispatchAuthorized:false};records.set(id,record);return record;
+ };
+ store.readOwnerForum=(hash,owner,id,page)=>{
+  assert.equal(owner,'owner');assert.ok(store.getSession(hash));assert.deepEqual(page,{after:0,limit:20});
+  return {records:records.has(id)?[records.get(id)]:[],nextAfter:null,dispatchAuthorized:false};
+ };
+ const body={repository:'owner/repo',confirmSave:true,draft:{id:'one',area:'general',body:'Research idea'}};
+ const send=(b=body,headers={},a=auth)=>handle(post('/api/forum',a,b,headers),env,{fetchImpl});
+ const read=(name='owner/repo',suffix='')=>handle(request('/api/forum?repo='+encodeURIComponent(name)+suffix,{cookie:auth.cookie}),env,{fetchImpl});
+ assert.equal((await send({...body,confirmSave:false})).status,400);
+ assert.equal((await send({...body,draft:{...body.draft,provenance:'agent'}})).status,400);
+ assert.equal((await send(body,{'X-CSRF-Token':'bad'})).status,403);
+ assert.equal((await send(body,{Origin:'https://other.example'})).status,403);
+ assert.equal((await send(body,{}, {cookie:'',csrf:auth.csrf})).status,401);
+ assert.equal(calls,0);assert.equal(records.size,0);
+ const saved=await send();assert.equal(saved.status,200);assert.equal(saved.headers.get('Cache-Control'),'no-store');
+ assert.equal((await saved.json()).repositoryId,123);
+ assert.equal((await (await read()).json()).records[0].body,'Research idea');
+ assert.deepEqual((await (await read('owner/other')).json()).records,[]);
+ repoId=789;assert.deepEqual((await (await read()).json()).records,[]);
+ assert.equal((await read('owner/repo','&limit=51')).status,400);
+ assert.equal((await read('owner/unknown')).status,403);
+ installed=false;assert.equal((await read()).status,403);assert.equal((await send()).status,403);
+ installed=true;
+ const original=store.getSession.bind(store);store.getSession=hash=>{const s=original(hash);return s?{...s,login:'other'}:s;};
+ assert.equal((await read()).status,403);assert.equal((await send()).status,403);
+ store.getSession=original;assert.equal(records.size,1);
+});
