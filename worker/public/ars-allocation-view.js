@@ -1,6 +1,6 @@
 import {previewRotation} from './ars-rotation.js';
 import {ARS_ROLES} from './ars-roles.js';
-import {ARS_ALLOCATION_DEFAULTS,previewAllocation} from './ars-allocation.js';
+import {ARS_ALLOCATION_DEFAULTS,previewAllocation,rebalanceAllocation} from './ars-allocation.js';
 const $=id=>document.getElementById(id);
 const integer=value=>typeof value==='string'&&/^(0|[1-9][0-9]{0,2})$/.test(value)?Number(value):NaN;
 // The pool is the existing proposed session ceiling, not an additional capacity request.
@@ -24,12 +24,20 @@ export function renderAllocation(){
  $('ars-allocation-rotation').textContent=rotation.state==='blocked'?'Rotation preview blocked.':'100 equal-duration hypothetical rounds: '+ARS_ROLES.map(role=>role.label+' '+rotation.roles.find(r=>r.id===role.id).total).join(' · ')+' slot-turns in total by role. No live scheduling.';
  return preview;
 }
-export function resetAllocation(){
- for(const role of ARS_ROLES)$('ars-weight-'+role.id).value=String(ARS_ALLOCATION_DEFAULTS[role.id]);
+let currentWeights=ARS_ALLOCATION_DEFAULTS;
+function applyWeights(weights){
+ currentWeights=weights;
+ for(const role of ARS_ROLES)$('ars-weight-'+role.id).value=String(weights[role.id]);
  return renderAllocation();
 }
+export function resetAllocation(){
+ return applyWeights(ARS_ALLOCATION_DEFAULTS);
+}
 export function initAllocation(){
- for(const role of ARS_ROLES)$('ars-weight-'+role.id).oninput=renderAllocation;
+ for(const role of ARS_ROLES)$('ars-weight-'+role.id).oninput=()=>{
+  const next=rebalanceAllocation(currentWeights,role.id,integer($('ars-weight-'+role.id).value));
+  return applyWeights(next||currentWeights);
+ };
  $('ars-allocation-reset').onclick=resetAllocation;
  return resetAllocation();
 }
