@@ -85,17 +85,50 @@ export function findingsSection(findings,{clearedAt=null}={}) {
   return section;
 }
 
+// Display source evidence, never turn a short prefix or PR-wide reaction into a full SHA.
+export function codexHeadDisplay(pr) {
+  const valid=v=>typeof v==='string'&&/^[a-f0-9]{7,40}$/i.test(v);
+  const head=valid(pr.headSha)&&pr.headSha.length===40?pr.headSha.toLowerCase():null;
+  const evidence=pr.codex||{};
+  const commit=valid(evidence.commit)?evidence.commit.toLowerCase():null;
+  const result=(state,label)=>({state,label,head,commit});
+  if(!head||pr.detailError||pr.progress?.truncated||evidence.state==='incomplete') return result('unknown','Unverified — review evidence incomplete');
+  if(['running','requested'].includes(evidence.state)) return result('pending','Awaiting review of latest commit');
+  if(evidence.state==='rejected') return result('unknown','Unverified — review request rejected');
+  if(commit&&!head.startsWith(commit)) return result('pending','Awaiting review of latest commit — previous evidence is for older code');
+  if(evidence.state==='clear'&&commit===head) return result('clear','Latest commit cleared by Codex (exact SHA match)');
+  if(evidence.state==='clear'&&commit&&head.startsWith(commit)) return result('unknown','Reviewed prefix matches latest commit — full SHA unverified');
+  if(evidence.state==='findings'&&commit&&head.startsWith(commit)) return result('findings','Codex findings — review is not clear');
+  return result('unknown','Unverified — no current commit clearance');
+}
+export function renderCodexHead(pr) {
+  const evidence=codexHeadDisplay(pr);
+  const panel=el('section','','codex-head-evidence');
+  panel.append(el('h3','Codex Review Status'));
+  const line=(label,sha)=>{
+    const row=el('p','');
+    const value=el('code',sha?(sha.length===40?sha.slice(0,10):sha+' (prefix)'):'Unknown');
+    if(sha) value.title=sha;
+    row.append(el('strong',label+': '),value);
+    return row;
+  };
+  panel.append(line('Latest commit',evidence.head),line('Codex evidence commit',evidence.commit),
+    el('p',evidence.label,'codex-status codex-'+evidence.state));
+  panel.append(el('p','Observed dashboard evidence only; not independent R10 authorization.','muted small'));
+  return panel;
+}
 export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>false}={}) {
   const node=el('details','','pr-row');
   node.dataset.number=String(pr.number);node.dataset.state=pr.state;node.dataset.attention=String(pr.state==='open'&&pr.readiness.state!=='ready');node.open=open;
   const summary=el('summary','','pr-summary');
   const progress=pr.progress;
   const waiting=['running','requested'].includes(pr.codex.state);
-  const codexText=pr.codex.state==='clear'?'✅ Reviewed · clear':pr.codex.state==='findings'?'⚠ Findings':pr.codex.state==='rejected'?'❌ Request rejected':waiting?'🔄 Pending':pr.codex.state==='incomplete'?'❔ History incomplete':progress.currentCompleted?'✓ Reviewed · unverified':'❔ Unverified';
+  const headEvidence=codexHeadDisplay(pr);
+  const codexText=pr.codex.state==='clear'?(headEvidence.state==='clear'?'✅ Latest commit clear':'❔ SHA unverified'):pr.codex.state==='findings'?'⚠ Findings':pr.codex.state==='rejected'?'❌ Request rejected':waiting?'🔄 Pending':pr.codex.state==='incomplete'?'❔ History incomplete':progress.currentCompleted?'✓ Reviewed · unverified':'❔ Unverified';
   const mergedCi=pr.postMergeCi || {state:'unknown',complete:false,available:false};
   const ciText=state=>state==='success'?'✅ Passed':state==='failure'?'❌ Failed':state==='pending'?'🔄 Running':'❔ Unknown';
   const mergedLabel=pr.state==='merged'?(mergedCi.available===false?'❔ Unavailable':mergedCi.complete===false?'❔ Incomplete':ciText(mergedCi.state)):'—';
-  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),cell('Main CI',mergedLabel,`ci-${pr.state==='merged'?mergedCi.state:'unknown'}`),cell('Codex',codexText,`codex-${pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
+  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),cell('Main CI',mergedLabel,`ci-${pr.state==='merged'?mergedCi.state:'unknown'}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?headEvidence.state:pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
   summary.append(el('span','Details','expand-label'));
   node.append(summary);
   const detail=el('div','','pr-detail');
@@ -104,6 +137,7 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
     detail.append(el('p',`PR-head CI: ${ciText(pr.ci)} (commit ${pr.headSha.slice(0,10)}). This is historical, pre-merge evidence.`));
     detail.append(el('p',`Post-merge main CI: ${mergedLabel} (merge commit ${mergedCi.sha?.slice(0,10)||'unavailable'}). Checked independently; unknown is not a failure or a pass.`));
   }
+  detail.append(renderCodexHead(pr));
   const findings=findingsSection(progress.findings,{clearedAt:pr.codex?.state==='clear'?pr.codex.clearedAt:null});
   if(findings) detail.append(findings);
   const flow=el('ol','','review-flow');
