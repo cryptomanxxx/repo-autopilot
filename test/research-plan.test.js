@@ -253,7 +253,7 @@ test('partial cards show all mapped progress links without a completion check',a
   const snapshot=await readResearchPlan(client(merged,dependencyManifest({pr:null,progressPrs:[100,101]},{})),repository),container=fakeNode('div'),status=fakeNode('p');
   renderResearchPlan({repository,snapshot,container,status});
   const card=descendants(container).find(n=>n.className==='rp-node-card'&&n.dataset.state==='partial');
-  assert.ok(card);assert.deepEqual(card.children.slice(1).map(n=>n.textContent),['PR #100 · Merged','PR #101 · Unverified']);
+  assert.ok(card);assert.deepEqual(card.children.slice(1).map(n=>n.textContent),['PR #101 · Unverified','PR #100 · Merged']);
   card.children[0].onclick();assert.ok(descendants(container).some(n=>n.textContent==='Progress PR #100 — Merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
@@ -535,7 +535,13 @@ test('refresh preserves previous graph baseline until accumulated result is comm
   const card=descendants(container).find(n=>n.className==='rp-node-card'&&n.dataset.state==='partial');
   assert.equal(descendants(card).filter(n=>n.className==='rp-node-pr rp-progress-pr').length,3);
   assert.ok(descendants(card).some(n=>n.href==='https://github.com/'+repository+'/pull/117'));
-  descendants(card).find(n=>n.textContent==='View all 17 progress PRs').onclick();
-  for(const n of nums)assert.ok(descendants(container).some(e=>e.textContent==='Progress PR #'+n+' — Merged'));
+  const history=()=>descendants(card).filter(n=>n.className==='rp-node-pr rp-progress-pr').map(n=>n.textContent);
+  const expected=nums.slice().reverse().map(n=>'PR #'+n+' · Merged');
+  assert.deepEqual(history(),expected.slice(0,3));
+  const toggle=descendants(card).find(n=>n.textContent==='View all 17 progress PRs');
+  toggle.onclick();assert.equal(toggle.attrs['aria-expanded'],'true');assert.deepEqual(history(),expected);
+  toggle.onclick();assert.equal(toggle.attrs['aria-expanded'],'false');assert.deepEqual(history(),expected.slice(0,3));
+  descendants(card).find(n=>n.className==='rp-node').onclick();
+  assert.deepEqual(descendants(container).filter(n=>n.textContent.startsWith('Progress PR #')).map(n=>n.textContent),nums.slice().reverse().map(n=>'Progress PR #'+n+' — Merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
  });
