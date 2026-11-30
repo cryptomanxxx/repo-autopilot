@@ -53,3 +53,8 @@ PR #226 merged. Add offline role proposal qualification against a separately sup
 ## RA-ARS-02A — Research Forum interface
 
 PR #227 merged with CI and Codex clear; register RA-ARS-01 reference completion. Add accessible Research Forum subtab with seven synthetic discussion areas, scope label and bounded temporary human drafts (10 per area view, 1000 characters each). Clear on area, repository, view change or reload; no persistence, AI calls, publication or agent authority. Next qualify deployment and design bounded persistent storage. RA-ARS-02 remains partial. CI pending; local tests not run.
+
+
+## RA-ARS-02B — Repository-specific forum tracks
+
+PR #228 merged. Replace hardcoded areas with General Research & Visions plus group titles from the selected repository's existing authorized research-plan API, first page only; no extra evidence pagination, polling or new endpoint. Show source revision and explicit missing/invalid/unavailable states. Missing manifest permits general local discussion; invalid or unavailable plan blocks drafts until refreshed. Clear temporary content on refresh, scope and view changes; epoch and repository checks suppress stale responses. Existing API may perform bounded PR evidence reads even though forum only uses group titles. No persistent storage, publication, live agents or new resources. Tests cover track derivation, missing/invalid plans, draft bounds and stale responses. CI pending; local tests not run. Next verify deployment and design repository-scoped persistent discussion records.
