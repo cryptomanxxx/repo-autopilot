@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ARS_ROLES,ARS_DEFAULT_WEIGHTS,classifyRoleProposal} from '../worker/public/ars-roles.js';
+const base={repository:'owner/repo',planSha:'a'.repeat(40),taskId:'RA-ARS-01',principalId:'agent-a',implementerId:'agent-b'};
+const outputs=['forum-proposal','plan-proposal','implementation-proposal','evaluation-report','plan-feedback','defect-report','merge','dispatch','policy-change','spend','direct-write','self-approval'];
+test('five immutable roles preserve operator default resource weights',()=>{
+ assert.deepEqual(ARS_DEFAULT_WEIGHTS,{discussion:10,planning:25,implementation:25,evaluation:25,'bug-hunting':15});
+ assert.equal(Object.values(ARS_DEFAULT_WEIGHTS).reduce((a,b)=>a+b,0),100);
+ assert.ok(Object.isFrozen(ARS_ROLES)&&Object.isFrozen(ARS_DEFAULT_WEIGHTS));
+ assert.ok(ARS_ROLES.every(r=>Object.isFrozen(r)&&Object.isFrozen(r.outputs)));
+});
+test('all role/output combinations fail closed except their reference proposal types',()=>{
+ const allowed={discussion:['forum-proposal'],planning:['plan-proposal'],implementation:['implementation-proposal'],evaluation:['evaluation-report','plan-feedback'],'bug-hunting':['defect-report']};
+ for(const [role,permitted] of Object.entries(allowed))for(const output of outputs){
+  const r=classifyRoleProposal({...base,role,output});
+  assert.equal(r.state,permitted.includes(output)?'reference-eligible':'blocked',role+' '+output);
+  assert.equal(r.referenceOnly,true);
+  for(const key of ['dispatchAuthorized','writeAuthorized','mergeAuthorized','spendAuthorized'])assert.equal(r[key],false);
+ }
+});
+test('evaluation requires distinct declared implementer; unknown roles and malformed metadata rejected',()=>{
+ const e={...base,role:'evaluation',output:'evaluation-report'};
+ for(const patch of [{implementerId:null},{implementerId:'agent-a'},{role:'admin'},{repository:'invalid'},{planSha:'bad'},{taskId:''},{principalId:123},{output:'policy-change'},{extra:true}]){
+  assert.equal(classifyRoleProposal({...e,...patch}).state,'blocked');
+ }
+ assert.equal(classifyRoleProposal(e).state,'reference-eligible');
+ const {role,...missing}=e;assert.equal(classifyRoleProposal(missing).state,'blocked');
+ let accessed=false;const getter={...e,get role(){accessed=true;return 'evaluation';}};
+ assert.equal(classifyRoleProposal(getter).state,'blocked');assert.equal(accessed,false);
+ assert.equal(classifyRoleProposal({...e,[Symbol('extra')]:1}).state,'blocked');
+});
