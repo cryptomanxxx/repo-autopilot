@@ -89,7 +89,9 @@ test('committed partial initialization is detected and preserved across abrupt p
   assert.equal(before.symphony_history.length,Math.min(2,boundary-1));
   assert.equal(before.symphony_observation_keys.length,boundary>=4?1:0);
   assert.equal(before.symphony_observation_receipts.length,0);
-  assert.equal(invoke('inspect').state,'incomplete');
+  const observation=invoke('inspect');assert.equal(observation.state,'incomplete');
+  if(boundary===4){assert.equal(observation.recoveryCandidate,true);assert.equal(observation.runId,meta.run_id);}
+  else{assert.equal(observation.recoveryCandidate,undefined);assert.equal(observation.runId,undefined);}
   assert.equal(invoke('record').state,'blocked');
   assert.equal(invoke('read',meta.run_id).state,'blocked');
   assert.equal(invoke('finish',meta.run_id).state,'blocked');
