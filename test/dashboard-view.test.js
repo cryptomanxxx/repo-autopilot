@@ -186,3 +186,11 @@ test('Codex panel shows original prefix instead of inventing full reviewed SHA',
   assert.ok(!nodes.some(n=>n.className==='codex-status codex-clear'));
  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
 });
+
+test('verified PR-scoped prefix is distinct from full SHA and stale resolution',()=>{
+ const head='a'.repeat(40),prefix='aaaaaaa',resolution={scope:'pr-commits',prefix,sha:head};
+ const pr={headSha:head,codex:{state:'clear',commit:prefix,prefixResolution:resolution}};
+ assert.equal(codexHeadDisplay(pr).state,'prefix-clear');
+ for(const patch of [{sha:'b'.repeat(40)},{prefix:'aaaaaaab'},{scope:'repository'}])assert.equal(codexHeadDisplay({...pr,codex:{...pr.codex,prefixResolution:{...resolution,...patch}}}).state,'unknown');
+ assert.equal(codexHeadDisplay({...pr,progress:{truncated:true}}).state,'unknown');
+});

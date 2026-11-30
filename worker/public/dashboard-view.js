@@ -97,7 +97,11 @@ export function codexHeadDisplay(pr) {
   if(evidence.state==='rejected') return result('unknown','Unverified — review request rejected');
   if(commit&&!head.startsWith(commit)) return result('pending','Awaiting review of latest commit — previous evidence is for older code');
   if(evidence.state==='clear'&&commit===head) return result('clear','Latest commit cleared by Codex (exact SHA match)');
-  if(evidence.state==='clear'&&commit&&head.startsWith(commit)) return result('unknown','Reviewed prefix matches latest commit — full SHA unverified');
+  if(evidence.state==='clear'&&commit&&head.startsWith(commit)){
+    const r=evidence.prefixResolution;
+    if(r?.scope==='pr-commits'&&r.prefix===commit&&r.sha===head)return result('prefix-clear','Latest commit cleared — unique prefix in GitHub PR commits');
+    return result('unknown','Reviewed prefix matches latest commit — full SHA unverified');
+  }
   if(evidence.state==='findings'&&commit&&head.startsWith(commit)) return result('findings','Codex findings — review is not clear');
   return result('unknown','Unverified — no current commit clearance');
 }
@@ -113,7 +117,8 @@ export function renderCodexHead(pr) {
     return row;
   };
   panel.append(line('Latest commit',evidence.head),line('Codex evidence commit',evidence.commit),
-    el('p',evidence.label,'codex-status codex-'+evidence.state));
+    el('p',evidence.label,'codex-status codex-'+(evidence.state==='prefix-clear'?'clear':evidence.state)));
+  if(evidence.state==='prefix-clear')panel.append(line('Resolved PR commit',evidence.head),el('p','Unique within the complete PR commit list; original Codex evidence is abbreviated.','muted small'));
   panel.append(el('p','Observed dashboard evidence only; not independent R10 authorization.','muted small'));
   return panel;
 }
@@ -124,11 +129,11 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
   const progress=pr.progress;
   const waiting=['running','requested'].includes(pr.codex.state);
   const headEvidence=codexHeadDisplay(pr);
-  const codexText=pr.codex.state==='clear'?(headEvidence.state==='clear'?'✅ Latest commit clear':'❔ SHA unverified'):pr.codex.state==='findings'?'⚠ Findings':pr.codex.state==='rejected'?'❌ Request rejected':waiting?'🔄 Pending':pr.codex.state==='incomplete'?'❔ History incomplete':progress.currentCompleted?'✓ Reviewed · unverified':'❔ Unverified';
+  const codexText=pr.codex.state==='clear'?(headEvidence.state==='clear'?'✅ Latest commit clear':headEvidence.state==='prefix-clear'?'✅ PR prefix verified':'❔ SHA unverified'):pr.codex.state==='findings'?'⚠ Findings':pr.codex.state==='rejected'?'❌ Request rejected':waiting?'🔄 Pending':pr.codex.state==='incomplete'?'❔ History incomplete':progress.currentCompleted?'✓ Reviewed · unverified':'❔ Unverified';
   const mergedCi=pr.postMergeCi || {state:'unknown',complete:false,available:false};
   const ciText=state=>state==='success'?'✅ Passed':state==='failure'?'❌ Failed':state==='pending'?'🔄 Running':'❔ Unknown';
   const mergedLabel=pr.state==='merged'?(mergedCi.available===false?'❔ Unavailable':mergedCi.complete===false?'❔ Incomplete':ciText(mergedCi.state)):'—';
-  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),cell('Main CI',mergedLabel,`ci-${pr.state==='merged'?mergedCi.state:'unknown'}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?headEvidence.state:pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
+  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),cell('Main CI',mergedLabel,`ci-${pr.state==='merged'?mergedCi.state:'unknown'}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
   summary.append(el('span','Details','expand-label'));
   node.append(summary);
   const detail=el('div','','pr-detail');

@@ -22,6 +22,17 @@ export function ciState(checks, statuses) {
   if (states.some(s => !['success', 'neutral', 'skipped'].includes(s))) return 'pending';
   return 'success';
 }
+// Uniqueness is scoped to the complete GitHub PR commit list, not the
+// repository's entire object database. Keep the original Codex prefix.
+export function resolveCodexPrefix(head,codex,commits){
+  const full=v=>typeof v==='string'&&/^[a-f0-9]{40}$/i.test(v);
+  const prefix=codex?.commit;
+  if(codex?.state!=='clear'||!full(head)||typeof prefix!=='string'||!/^[a-f0-9]{7,39}$/i.test(prefix)||!Array.isArray(commits)||commits.length<1||commits.length>=100||commits.some(c=>!full(c?.sha)))return null;
+  const ids=commits.map(c=>c.sha.toLowerCase()),target=head.toLowerCase(),short=prefix.toLowerCase();
+  if(new Set(ids).size!==ids.length||!ids.includes(target))return null;
+  const matches=ids.filter(id=>id.startsWith(short));
+  return matches.length===1&&matches[0]===target?{scope:'pr-commits',prefix:short,sha:target}:null;
+}
 export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit = 15, userAgent} = {}) {
   // Browsers send their own User-Agent; server runtimes such as Cloudflare Workers must set one for GitHub.
   const agent = userAgent ? {'User-Agent': userAgent} : {};
@@ -74,6 +85,10 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
       const [reviews, comments, inline, checks, status, reactions, commits] = await Promise.all([get(`${root}/pulls/${pr.number}/reviews?per_page=100`), get(`${root}/issues/${pr.number}/comments?per_page=100`), get(`${root}/pulls/${pr.number}/comments?per_page=100`), get(`${root}/commits/${pr.head.sha}/check-runs?per_page=100`), get(`${root}/commits/${pr.head.sha}/status?per_page=100`), get(`${root}/issues/${pr.number}/reactions?per_page=100`), get(`${root}/pulls/${pr.number}/commits?per_page=100`)]);
       const all = [...reviews, ...comments, ...inline];
       details = {ci: ciState(checks.check_runs, status.statuses), reviews: reviews.map(r => ({author:r.user?.login, state:r.state, commit:r.commit_id, url:r.html_url})), codexComments: all.filter(c => !(c.body || '').includes('<!-- codex-pull-request-review-summary -->')).filter(c => c.user?.login === 'chatgpt-codex-connector[bot]').map(c => ({body:c.body, url:c.html_url, createdAt:c.created_at || c.submitted_at})), detailError:null, codex:codexStatus(pr.head.sha,{reviews,comments,inline,reactions,headAt:commits.find(c=>c.sha===pr.head.sha)?.commit?.committer?.date,truncated:[reviews,comments,inline,reactions].some(a=>a.length>=100)||commits.length>=100&&!commits.some(c=>c.sha===pr.head.sha)}), progress:reviewProgress(pr.head.sha,{reviews,comments,inline,commits,reactions,openedAt:pr.created_at,mergedAt:pr.merged_at,findingsTruncated:[comments,inline,reviews].some(a=>a.length>=100),truncated:[reviews,comments,commits].some(a=>a.length>=100)}), checksComplete:checks.check_runs.length<100 && status.statuses.length<100 && (checks.total_count ?? checks.check_runs.length)<=checks.check_runs.length};
+      if(token&&!details.progress.truncated){
+        const resolution=resolveCodexPrefix(pr.head.sha,details.codex,commits);
+        if(resolution)details.codex={...details.codex,prefixResolution:resolution};
+      }
       if ([reviews, comments, inline, reactions, commits, checks.check_runs, status.statuses].some(a => a.length >= 100)) warnings.push(`PR #${pr.number}: detail list may be truncated at 100 entries.`);
     } catch (error) {if (error.status === 401) throw error;details.detailError = error.message;}
     if(pr.state === 'open') {
