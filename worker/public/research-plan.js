@@ -1,7 +1,7 @@
 import {agentActivityModel,agentObservationLabel} from './research-agent-view.js?v=1';
 import {evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
 import {mountResearchNetwork} from './research-network.js?v=unified-history';
-import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=158';
+import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=merged-discovery';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
  if(snapshot?.repository!==repository||snapshot.state!=='loaded'||!Array.isArray(snapshot.groups))return null;
@@ -14,6 +14,7 @@ const liveRefs=i=>[...(i.livePulls||[])].sort((a,b)=>b.pr-a.pr);
 // Keep large cards compact; the milestone inspector retains every historical link.
 const historyRefs=i=>[...progressRefs(i).map(p=>({...p,kind:'progress'})),...liveRefs(i).map(p=>({...p,kind:'live'})),...(Number.isSafeInteger(i.pr)&&i.pr>0?[{pr:i.pr,state:i.state,kind:'completion'}]:[])].sort((a,b)=>b.pr-a.pr);
 const compactProgress=i=>historyRefs(i).length>4?historyRefs(i).slice(0,3):historyRefs(i);
+const declaredLabel=p=>p.state==='merged'?'Merged (declared)':'Open (declared)';
 const evidenceLabel=p=>({merged:'Merged',open:'Open',unverified:'Unverified'})[p.state]||'Unverified';
 const dependencyLabel=i=>({unknown:'Prerequisites not fully declared',waiting:'Waiting for prerequisite merge evidence','merge-prerequisites-met':'Declared merge prerequisites met'})[i.dependencyState]||'Prerequisites not assessed';
 export function researchGraphLayout(groups){
@@ -75,7 +76,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
  }
  if(snapshot.livePullsState){
   const count=items.reduce((sum,i)=>sum+liveRefs(i).length,0);
-  container.append(el('p',snapshot.livePullsState==='loaded'?'Live PR declarations: '+count+' linked; '+snapshot.unmatchedOpenPulls+' unmatched in the sampled open PRs'+(snapshot.livePullsLimited?' (sample limit reached).':'.')+' Provisional links are not completion evidence.':'Live PR discovery unavailable. Registered evidence is shown separately.','muted small'));
+  container.append(el('p',snapshot.livePullsState==='loaded'?'Live PR declarations: '+count+' linked; '+snapshot.unmatchedOpenPulls+' unmatched in sampled PRs'+(snapshot.livePullsLimited?' (sample limit reached).':'.')+' Provisional links are not completion evidence.'+(snapshot.mergedDiscoveryState==='unavailable'?' Recent merged PR discovery unavailable.':' Recent discovery is bounded; permanent history requires manifest registration.'):'Live PR discovery unavailable. Registered evidence is shown separately.','muted small'));
  }
  container.append(el('p',agentModel.label,'muted small'));
  const updates=el('p',undefined,'rp-update-summary');updates.setAttribute('role','status');
@@ -149,7 +150,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    for(const g of visible){
     const section=el('section',undefined,'rp-track');section.append(el('h4',g.title),source(g));
     const list=el('ul');
-    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;for(const p of historyRefs(i))row.append(link(p.kind==='completion'?' PR #'+p.pr:p.kind==='live'?' Live PR #'+p.pr+' (declared)':' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));if(agentRefs(i).length)row.append(el('span',' · '+agentRefs(i).length+' reference agent observations'));mark(row,i);list.append(row);}
+    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;for(const p of historyRefs(i))row.append(link(p.kind==='completion'?' PR #'+p.pr:p.kind==='live'?' Live PR #'+p.pr+' · '+declaredLabel(p):' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));if(agentRefs(i).length)row.append(el('span',' · '+agentRefs(i).length+' reference agent observations'));mark(row,i);list.append(row);}
     section.append(list);panel.append(section);
    }
    updateSummary();return;
@@ -185,7 +186,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    }
    if(historyRefs(item).length){
     detail.append(el('h4','PR evidence'),el('p','Progress PRs do not satisfy milestone completion or dependency gates. Live declarations are not verified assignments.','muted small'));
-    for(const p of historyRefs(item))detail.append(link(p.kind==='completion'?'View PR #'+p.pr:p.kind==='live'?'Live PR #'+p.pr+' — Open':'Progress PR #'+p.pr+' — '+evidenceLabel(p),base+'/pull/'+p.pr));
+    for(const p of historyRefs(item))detail.append(link(p.kind==='completion'?'View PR #'+p.pr:p.kind==='live'?'Live PR #'+p.pr+' — '+declaredLabel(p):'Progress PR #'+p.pr+' — '+evidenceLabel(p),base+'/pull/'+p.pr));
    }
   }
   function makeNode(i){
@@ -194,12 +195,12 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':i.state==='partial'?'◐':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));if(agentRefs(i).length)b.append(el('span',agentRefs(i).length+' reference agent observations','rp-dependency-note'));buttons.set(i.id,b);return b;
   }
   function wrapNode(i){
-   const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;card.dataset.live=String(liveRefs(i).length>0);
+   const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;card.dataset.live=String(liveRefs(i).some(p=>p.state==='open'));
    card.append(makeNode(i));
    const all=historyRefs(i),shown=compactProgress(i);
    const progressLink=p=>{
     if(p.kind==='completion'){const a=link('PR #'+p.pr,base+'/pull/'+p.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+p.pr+' for '+i.id+' on GitHub (new tab)');return a;}
-    if(p.kind==='live'){const a=link('PR #'+p.pr+' · Open (declared)',base+'/pull/'+p.pr);a.className='rp-node-pr rp-live-pr';return a;}
+    if(p.kind==='live'){const a=link('PR #'+p.pr+' · '+declaredLabel(p),base+'/pull/'+p.pr);a.className=p.state==='merged'?'rp-node-pr rp-progress-pr':'rp-node-pr rp-live-pr';return a;}
     const a=link('PR #'+p.pr+' · '+evidenceLabel(p),base+'/pull/'+p.pr);a.className='rp-node-pr rp-progress-pr';
     a.setAttribute('aria-label','Open progress PR #'+p.pr+' for '+i.id+' ('+evidenceLabel(p)+')');return a;
    };
@@ -233,9 +234,9 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
     for(const entry of column.items){
      const card=makeNode(entry.item);card.className+=' rp-board-card';
      card.append(el('span',entry.track,'rp-board-track'));
-     for(const p of compactProgress(entry.item))card.append(el('span',p.kind==='completion'?'PR #'+p.pr:p.kind==='live'?'Live PR #'+p.pr+' · Open (declared)':'Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
+     for(const p of compactProgress(entry.item))card.append(el('span',p.kind==='completion'?'PR #'+p.pr:p.kind==='live'?'Live PR #'+p.pr+' · '+declaredLabel(p):'Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
      if(compactProgress(entry.item).length<historyRefs(entry.item).length)card.append(el('span','Select to view all '+historyRefs(entry.item).length+' PRs','rp-board-track'));
-     card.dataset.live=String(liveRefs(entry.item).length>0);mark(card,entry.item);section.append(card);
+     card.dataset.live=String(liveRefs(entry.item).some(p=>p.state==='open'));mark(card,entry.item);section.append(card);
     }
     board.append(section);
    }
