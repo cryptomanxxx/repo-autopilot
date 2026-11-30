@@ -4,11 +4,11 @@ import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview,sympho
 import {readFileSync} from 'node:fs';
 test('unconnected and unavailable metrics remain unknown',()=>{for(const m of [null,{state:'unavailable'}])assert.ok(symphonyMetrics(m).every(([,v])=>v==='Unknown'));});
 test('historical zero and numeric usage distinct from unknown',()=>{const v=Object.fromEntries(symphonyMetrics({running:0,retrying:1,blocked:2,totals:{inputTokens:10,outputTokens:4,totalTokens:14,aggregateRuntimeSeconds:2.5}}));assert.equal(v['Running sessions'],'0');assert.equal(v['Total tokens'],'14');assert.equal(v['Aggregate session runtime (seconds)'],'2.5');assert.equal(v['Remaining account quota'],'Unknown');assert.equal(v['Total queued tasks'],'Unknown');});
-test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result','symphony-storage-run','symphony-storage-status','symphony-storage-result'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
+test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result','symphony-storage-run','symphony-storage-status','symphony-storage-result','symphony-cross-record','symphony-cross-read','symphony-cross-finish','symphony-cross-status','symphony-cross-result'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
 function mockDOM(){
  const nodes=new Map();
  function node(){return {children:[],textContent:'',value:'',checked:false,files:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}};}
- for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result','symphony-storage-run','symphony-storage-status','symphony-storage-result'])nodes.set(id,node());
+ for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result','symphony-storage-run','symphony-storage-status','symphony-storage-result','symphony-cross-record','symphony-cross-read','symphony-cross-finish','symphony-cross-status','symphony-cross-result'])nodes.set(id,node());
  return {nodes,document:{getElementById:id=>nodes.get(id),createElement:()=>node()}};
 }
 const bytes=()=>new TextEncoder().encode(JSON.stringify({generated_at:'2026-01-01T00:00:00Z',counts:{running:0,retrying:0,blocked:0},running:[],retrying:[],blocked:[],codex_totals:{input_tokens:0,output_tokens:0,total_tokens:0,seconds_running:0},rate_limits:null}));
@@ -116,5 +116,28 @@ test('storage diagnostic is manual and home-scoped, validates five checks and cl
   const invalid=button.onclick();release({...response,journalWriteAuthorized:true});await invalid;assert.equal(result.hidden,true);assert.match(status.textContent,/invalid/);
   const inconsistent=button.onclick();release({...response,checks:{...response.checks,rollback:false}});await inconsistent;assert.equal(result.hidden,true);
   assert.equal(button.disabled,false);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('cross-request diagnostic requires three manual ordered phases and correlates the run ID',async()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{
+  let repo='other/repo',active=true,release;const calls=[];
+  initSymphony({repository:()=>repo,home:()=> 'owner/repo',isActive:()=>active,api:(...args)=>{calls.push(args);return new Promise(resolve=>{release=resolve;});}});
+  const record=nodes.get('symphony-cross-record'),read=nodes.get('symphony-cross-read'),finish=nodes.get('symphony-cross-finish'),result=nodes.get('symphony-cross-result'),status=nodes.get('symphony-cross-status');
+  const base={runId:'a'.repeat(32),synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+  assert.equal(read.disabled,true);assert.equal(finish.disabled,true);await record.onclick();await read.onclick();assert.equal(calls.length,0);
+  repo='owner/repo';active=false;await record.onclick();assert.equal(calls.length,0);active=true;
+  const first=record.onclick();await record.onclick();await finish.onclick();assert.equal(calls.length,1);release({...base,state:'recorded-reference'});await first;
+  assert.equal(read.disabled,false);assert.equal(record.disabled,true);
+  const second=read.onclick();release({...base,state:'read-reference',readBack:true});await second;
+  assert.equal(finish.disabled,false);
+  const third=finish.onclick();release({...base,state:'reference-passed',replayRejected:true,cleanup:true});await third;
+  assert.equal(calls.length,3);assert.deepEqual(calls.map(c=>c[1].phase),['record','read','finish']);assert.ok(calls.every(c=>c[0]==='/api/symphony/cross-request-diagnostic'&&c[1].repository==='owner/repo'));
+  assert.equal(JSON.parse(result.textContent).length,3);assert.match(status.textContent,/3\/3 phases passed/);assert.equal(record.disabled,true);
+  clearSymphonyProbe();const stale=record.onclick();clearSymphonyProbe();release({...base,state:'recorded-reference'});await stale;assert.equal(result.hidden,true);
+  const newRun=record.onclick();release({...base,state:'recorded-reference'});await newRun;
+  const mismatch=read.onclick();release({...base,runId:'b'.repeat(32),state:'read-reference',readBack:true});await mismatch;
+  assert.equal(finish.disabled,true);assert.match(status.textContent,/Stop/);assert.equal(JSON.parse(result.textContent).length,1);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
