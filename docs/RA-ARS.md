@@ -6,7 +6,7 @@ Proposed sixth parallel research track. Goal: a role-specialized research organi
 
 | Role | Weight | Proposed permitted outputs |
 | --- | ---: | --- |
-| Discussion | 10% | Research Forum threads, hypotheses, critiques and summaries only |
+| Scientific Agents | 10% | Research Forum hypotheses, scientific critiques, evidence analysis, research opportunities and summaries only |
 | Planning | 25% | Read repository and forum; propose research-plan changes via reviewed PRs only |
 | Implementation | 25% | Read approved plan; implement assigned tasks in scoped branches and PRs |
 | Evaluation | 25% | Independently compare pinned plan acceptance criteria, code and test evidence; propose plan improvements |
@@ -20,7 +20,7 @@ Persistent repository-scoped threads with links to research tracks and milestone
 
 ## Coordination and research cycle
 
-Discussion -> planning -> implementation -> independent evaluation -> planning. Bug hunting runs across the cycle and reports actionable findings to planning; critical defects can block affected work through reviewed policy. A deterministic Research Coordinator enforces eligibility, scope, dependency, budget, cancellation and ownership rules, not an unrestricted AI supervisor. Agents cannot expand their own rights or modify their own acceptance gates. Pin plan revisions and evidence for each task. Evaluators must be independent of implementers for the same task. Existing CI, Codex, review conversations and explicit merge authorization remain mandatory. Literature research, experiments, documentation and optimization are specializations within the five roles, not additional budget categories by default.
+Scientific research -> planning -> implementation -> independent evaluation -> planning. Bug hunting runs across the cycle and reports actionable findings to planning; critical defects can block affected work through reviewed policy. A deterministic Research Coordinator enforces eligibility, scope, dependency, budget, cancellation and ownership rules, not an unrestricted AI supervisor. Agents cannot expand their own rights or modify their own acceptance gates. Pin plan revisions and evidence for each task. Evaluators must be independent of implementers for the same task. Existing CI, Codex, review conversations and explicit merge authorization remain mandatory. Literature research, experiments, documentation and optimization are specializations within the five roles, not additional budget categories by default.
 
 ## Milestones and acceptance targets
 
@@ -88,3 +88,8 @@ PR #234 merged; main CI #655 and Worker #492 succeeded. Forum production persist
 ## RA-ARS-03B — Interactive Symphony allocation interface
 
 PR #235 merged; main CI #657 and Worker #494 succeeded. Add five accessible local range controls and per-role illustrative slot counts to Symphony, using the existing proposed parallel-agent selector (1–10, or adaptive ceiling 3 with initial 1), not an additional capacity request. Exact total 100 required; invalid input removes slot counts. Positive-weight roles with zero slots trigger a rotation-needed notice. Restore defaults and reset on session reset, including leaving Symphony and repository changes. No persistent settings, network requests from allocation controls, live agents, dispatch, budget changes or new cloud resources. Unknown tokens, compute time and cost explicitly displayed. Tests added for input, adaptive pool, reset and markup wiring. Local tests not run; CI/Codex pending. Next small-pool rotation reference; RA-ARS-03 remains partial. Forum production persistence remains unverified.
+
+
+## Scientific Agents terminology
+
+PR #236 merged. Rename Discussion Agents to Scientific Agents to emphasize scientific inquiry, hypotheses, evidence analysis and critical review. Keep internal role ID `discussion`, output `forum-proposal`, default 10% weight and all authority restrictions unchanged. Scientific Agents propose research ideas in Research Forum; Planning Agents retain research-plan proposal responsibility. No new role, live execution or resource entitlement.
