@@ -1,3 +1,4 @@
+import {ArsForumStore} from './ars-forum-store.js';
 import {integrationDiagnostic} from './agent-integration-diagnostic.js';
 import {createDiagnosticInstance} from './diagnostic-instance.js';
 import {crossRequestDiagnostic,inspectCrossRequestDiagnostic,recoverPartialDiagnostic,preparePartialDiagnostic} from './agent-cross-request-diagnostic.js';
@@ -41,6 +42,21 @@ export class ChatStore extends DurableObject {
   observationCrossRequestDiagnostic(phase,expectedRunId){return this.#runCrossDiagnostic(()=>crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId));}
   prepareCrossRequestDiagnostic(){return this.#runCrossDiagnostic(()=>preparePartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn)));}
   recoverCrossRequestDiagnostic(expectedRunId){return this.#runCrossDiagnostic(()=>recoverPartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),expectedRunId));}
+  #ownerForum(hash,owner,repositoryId){
+    const session=this.logic.getSession(hash);
+    if(!session||session.login.toLowerCase()!==owner)return null;
+    if(!Number.isSafeInteger(repositoryId)||repositoryId<1)throw Error('Invalid repository ID');
+    const forum=new ArsForumStore(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),Date.now,{ownerDrafts:true});
+    return {forum,key:'github/'+repositoryId};
+  }
+  readOwnerForum(hash,owner,repositoryId,page){
+    const scoped=this.#ownerForum(hash,owner,repositoryId);
+    return scoped?scoped.forum.list(scoped.key,page):null;
+  }
+  appendOwnerForum(hash,owner,repositoryId,draft){
+    const scoped=this.#ownerForum(hash,owner,repositoryId);
+    return scoped?scoped.forum.append(scoped.key,draft):null;
+  }
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
   takeSessionGithub(hash) {return this.logic.takeSessionGithub(hash);}
