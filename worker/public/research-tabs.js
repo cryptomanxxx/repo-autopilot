@@ -1,5 +1,5 @@
 // Navigation only: no network requests or agent actions.
-export const RESEARCH_SECTIONS=Object.freeze(['overview','plan','activity','symphony','dare','codex','evidence','safety','cloud']);
+export const RESEARCH_SECTIONS=Object.freeze(['overview','plan','activity','forum','symphony','dare','codex','evidence','safety','cloud']);
 export function researchSection(value){return RESEARCH_SECTIONS.includes(value)?value:'overview';}
 export function nextResearchSection(current,key){
   const i=RESEARCH_SECTIONS.indexOf(researchSection(current)),n=RESEARCH_SECTIONS.length;

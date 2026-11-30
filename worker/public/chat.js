@@ -4,7 +4,8 @@ import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,show
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=recovery-interface';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
-import {initResearchTabs} from './research-tabs.js?v=activity-stream';
+import {initResearchTabs} from './research-tabs.js?v=ars-forum-02a';
+import {initForum,clearForum,refreshForum} from './ars-forum.js';
 import {updateRepositoryLink} from './repository-link.js';
 const state={agent:'',agents:[],agentId:null,models:{},modelId:'',csrf:'',conversation:null,image:null,busy:false,previewUrl:null,imageSelection:0,preparing:false,tab:null,repository:'',home:'',login:'',model:'',deployed:null,conversationRequest:0};
 const $=id=>document.getElementById(id);
@@ -46,14 +47,14 @@ async function chatStream(body,onStep,onDelta=()=>{}) {
 }
 
 function showSignedOut(message) {
-  $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;$('research-view').hidden=true;clearResearch();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
+  $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;$('research-view').hidden=true;clearResearch();clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
   for(const id of ['tabs','chat','dashboard-view','research-view','repo-bar']) $(id).hidden=true;
 }
 
 // The address keeps the open tab: #dashboard, #pr-<number>, #chat and #chat/<conversation>.
 function chatHash() {return state.conversation?`#chat/${state.conversation}`:'#chat';}
 function showTab(tab,{hash}={}) {
-  if(state.tab==='research'&&tab!=='research'){clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();}
+  if(state.tab==='research'&&tab!=='research'){clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();}
   state.tab=tab;
   clearCloudSimulation();clearCloudStatus();
   if(tab==='research')refreshSafety();
@@ -63,7 +64,7 @@ function showTab(tab,{hash}={}) {
   }
   history.replaceState(null,'',hash??(tab==='chat'?chatHash():tab==='research'?'#research':'#dashboard'));
   if(tab==='dashboard') showDashboard();
-  if(tab==='research') showResearch();
+  if(tab==='research'){showResearch();refreshForum();}
 }
 function followPull(url) {
   const prefix=`https://github.com/${state.repository}/pull/`.toLowerCase();
@@ -284,10 +285,10 @@ function selectRepository(name,{keepConversation=false}={}) {
   addRepoOption(name);
   if(sameRepo(name,state.repository)) return;
   state.repository=name;
-  clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
+  clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
   try {localStorage.setItem('autopilot-repo',name);} catch {}
   setRepository();
-  if(state.tab==='research')refreshSafety();
+  if(state.tab==='research'){refreshSafety();refreshForum();}
   if(state.tab==='dashboard') history.replaceState(null,'','#dashboard');
   if(!keepConversation) {status('');openConversation(null);}
 }
@@ -465,7 +466,8 @@ try {
     }
     fillRepos(repositories);
     $('logout').hidden=false;$('tabs').hidden=false;$('repo-bar').hidden=false;
-    const cloudTabs=initResearchTabs({onChange:next=>{clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {resetSymphonySession();clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity')showResearch();}});
+    const cloudTabs=initResearchTabs({onChange:next=>{clearForum();clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {resetSymphonySession();clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity')showResearch();}});
+    initForum({selected:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='forum'});
     initCloudSimulation({repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initCloudStatus({api,repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initSymphony({api,home:()=>state.home,repository:()=>state.repository,isActive:()=>state.tab==='research',isProbeActive:()=>state.tab==='research'&&cloudTabs.current()==='symphony'});

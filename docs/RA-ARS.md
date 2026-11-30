@@ -48,3 +48,8 @@ PR #225 merged, establishing the roadmap. Shared immutable role catalogue in wor
 ## RA-ARS-01B — Agent role qualification
 
 PR #226 merged. Add offline role proposal qualification against a separately supplied trusted task reference, matching role, repository, pinned plan SHA, task ID, principal and implementer; require assigned state and independent evaluation. Reject unknown or malformed records, accessors, unexpected fields, mismatched scopes and forbidden output types. All authority flags false. This checks equality against a trusted input, not authenticity or real filesystem permissions; production must construct context from authenticated controller state. Tests added for role escalation, stale task state, forged scope and independence. CI pending; local tests not run. After successful review, record this reference milestone as complete using merged PR evidence and start RA-ARS-02 forum preview; actual live authorization remains gated by RA-ARS-10. No runtime binding or new resources.
+
+
+## RA-ARS-02A — Research Forum interface
+
+PR #227 merged with CI and Codex clear; register RA-ARS-01 reference completion. Add accessible Research Forum subtab with seven synthetic discussion areas, scope label and bounded temporary human drafts (10 per area view, 1000 characters each). Clear on area, repository, view change or reload; no persistence, AI calls, publication or agent authority. Next qualify deployment and design bounded persistent storage. RA-ARS-02 remains partial. CI pending; local tests not run.
