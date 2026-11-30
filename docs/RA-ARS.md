@@ -38,3 +38,8 @@ Discussion -> planning -> implementation -> independent evaluation -> planning. 
 | RA-ARS-10 | Controlled Autonomous Research Society | Separate explicit authorization and completed dependency gates for identity, planning, orchestration, review and durable budgets; scoped pilot only, verified accounting, stop and recovery. No unrestricted execution. |
 
 Milestones 01–09 qualify reference/synthetic behavior only; completion of any preview does not qualify live authority. Existing RA-GRAPH-06 E25 checkpoint remains parked, and RA-GRAPH-07 dependencies unchanged. Final pilot also requires explicit review of applicable cloud cost/IAM and trusted runtime evidence before external resource use. Start with RA-ARS-01, then switch to forum or allocation UI as desired. No new cloud resources in this roadmap.
+
+
+## RA-ARS-01A — Shared role reference
+
+PR #225 merged, establishing the roadmap. Shared immutable role catalogue in worker/public/ars-roles.js preserves the five default weights and classifies strictly shaped proposal metadata against role-specific output types. Evaluation requires a distinct declared implementer. All dispatch, write, merge and spend flags remain false. Tests cover the role/output matrix, malformed inputs, accessors, unknown roles, self-evaluation and denied authority. This is classification, not authentication or actual file-scope enforcement: declared identities and plan revisions must later be verified against trusted controller state. No runtime binding or live execution. CI pending; local tests not run. Next qualify the role reference against trusted task context, then build forum and allocation previews. RA-ARS-01 remains partial pending qualification.
