@@ -12,8 +12,13 @@ export function observationBytes(o){
 }
 // Binding comes from a separately trusted controller, never from the reporting agent.
 // A separate non-extractable verification key per assignment is required in production.
-export async function verifyAgentObservation({session:s,binding:b,observation:o,signature,now}={}){
+export async function verifyAgentObservation({session:s,binding:b,observation:input,signature,now}={}){
  try{
+  // Copy own data fields exactly once, rejecting accessors and unexpected keys.
+  if(!input||typeof input!=='object')return blocked('invalid-observation');
+  const descriptors=Object.getOwnPropertyDescriptors(input);
+  if(Reflect.ownKeys(descriptors).length!==fields.length||!fields.every(k=>Object.hasOwn(descriptors,k)&&Object.hasOwn(descriptors[k],'value')))return blocked('invalid-observation');
+  const o=Object.freeze(Object.fromEntries(fields.map(k=>[k,descriptors[k].value])));
   const bytes=observationBytes(o);
   if(!time(now)||o.observedAt>now||now-o.observedAt>30000)return blocked('observation-stale');
   if(!s||s.version!==1||!time(s.updatedAt)||!time(s.startedAt)||!time(s.deadline)||s.startedAt>s.updatedAt||s.updatedAt>now||s.clockFault!==false||s.revision!==o.sessionRevision||s.revision>=2048||s.repository!==o.repository||s.sessionId!==o.sessionId||s.planSha!==o.planSha)return blocked('session-mismatch');
