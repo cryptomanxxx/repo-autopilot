@@ -26,6 +26,8 @@ test('local sliders validate weights, react to pool changes and reset',()=>{
   assert.equal(renderAllocation().state,'reference-preview');
   $('symphony-agents').value='auto';
   const adaptive=renderAllocation();assert.equal(adaptive.totalSlots,3);assert.equal(adaptive.rotationRequired,true);
+  assert.match($('ars-allocation-rotation').textContent,/Scientific Agents 30/);
+  assert.match($('ars-allocation-rotation').textContent,/No live scheduling/);
   assert.match($('ars-allocation-pool').textContent,/adaptive proposed ceiling/);
   $('ars-allocation-reset').onclick();
   for(const r of ARS_ROLES)assert.equal($('ars-weight-'+r.id).value,String(r.weight));
