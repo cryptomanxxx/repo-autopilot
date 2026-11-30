@@ -478,3 +478,28 @@ test('complete research coverage remains visible in the rendered status',async()
   assert.match(status.textContent,/Evidence coverage: 1\/1 \(100%\) attempted/);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('refresh preserves previous graph baseline until accumulated result is committed',async()=>{
+ const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+ const {accumulateEvidence}=await import('../worker/public/research-evidence-pages.js');
+ const {resetResearchPlanView}=await import('../worker/public/research-plan.js');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ const container=fakeNode('div'),status=fakeNode('p');
+ try{
+  const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:40},(_,i)=>({id:String(i),label:'Work',pr:i===1?null:i+1}))}]};
+  const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6))}:api(path);
+  const first=await readResearchPlan(c,repository,{readLimit:36});
+  const second=await readResearchPlan(c,repository,{readLimit:36,offset:36,expectedSha:sha});
+  const all=attachOpenResearchPulls(accumulateEvidence(accumulateEvidence(null,first),second),[]);
+  const render=(snapshot,intermediate=false)=>renderResearchPlan({repository,snapshot,container,status,intermediate});
+  render(all);const nodes=container.children;
+  render({repository,state:'loading'},true);render(first,true);
+  assert.equal(container.children,nodes);
+  render({...all});assert.equal(descendants(container).filter(n=>n.dataset.change).length,0);
+  render({repository,state:'loading'},true);
+  const p={number:181,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: 1'};
+  render(attachOpenResearchPulls(all,[p]));
+  assert.ok(descendants(container).some(n=>n.dataset.change==='open'));
+  assert.equal(descendants(container).filter(n=>n.dataset.change).length,1);
+ }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
