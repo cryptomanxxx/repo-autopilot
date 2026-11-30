@@ -1,0 +1,40 @@
+# RA-ARS — Autonomous Research Society
+
+Proposed sixth parallel research track. Goal: a role-specialized research organization with persistent discussion, evidence-based planning, bounded implementation, independent evaluation and continuous defect discovery. No live agent, spending, merge, or provisioning authority is granted by this roadmap.
+
+## Five primary roles and default resource weights
+
+| Role | Weight | Proposed permitted outputs |
+| --- | ---: | --- |
+| Discussion | 10% | Research Forum threads, hypotheses, critiques and summaries only |
+| Planning | 25% | Read repository and forum; propose research-plan changes via reviewed PRs only |
+| Implementation | 25% | Read approved plan; implement assigned tasks in scoped branches and PRs |
+| Evaluation | 25% | Independently compare pinned plan acceptance criteria, code and test evidence; propose plan improvements |
+| Bug Hunting | 15% | Read code and test evidence; report reproducible defects and severity; no direct fixes unless reassigned |
+
+These are proposed maximum-share/target weights, not actual observed usage or entitlement to spend. Distinguish concurrent slots, tokens, compute time and monetary limits; each requires its own measured accounting. Initial UI uses a local preview only. Allocation inputs must be integer percentages 0–100 summing to 100. Show illustrative rounded slot counts, not guaranteed capacity. For small pools rotate eligible roles across time rather than requiring every role to run simultaneously. Unused allocation may remain idle; borrowing requires explicit bounded policy. No automatic budget increase. Missing usage evidence blocks real admission.
+
+## Research Forum
+
+Persistent repository-scoped threads with links to research tracks and milestones; hypotheses, counterarguments, evidence references, summaries and human participation. Initially static/local preview, then owner-authorized bounded storage; evaluate GitHub Discussions as an optional backend, not a required new service. Discussion outputs are untrusted proposals, never executable instructions or permissions. Bound message size, turns, thread count and token budgets; deduplicate proposals; stop on convergence or cap. Do not expose credentials or private keys. Record provenance and distinguish synthetic, human and authenticated agent messages. No automatic publication or cross-repository sharing.
+
+## Coordination and research cycle
+
+Discussion -> planning -> implementation -> independent evaluation -> planning. Bug hunting runs across the cycle and reports actionable findings to planning; critical defects can block affected work through reviewed policy. A deterministic Research Coordinator enforces eligibility, scope, dependency, budget, cancellation and ownership rules, not an unrestricted AI supervisor. Agents cannot expand their own rights or modify their own acceptance gates. Pin plan revisions and evidence for each task. Evaluators must be independent of implementers for the same task. Existing CI, Codex, review conversations and explicit merge authorization remain mandatory. Literature research, experiments, documentation and optimization are specializations within the five roles, not additional budget categories by default.
+
+## Milestones and acceptance targets
+
+| ID | Milestone | Acceptance target |
+| --- | --- | --- |
+| RA-ARS-01 | Agent Role Architecture | Strict role/capability contract and deterministic tests; deny unauthorized outputs, self-approval and policy changes. |
+| RA-ARS-02 | Research Discussion Forum | Accessible scoped thread preview, then bounded persistent human/agent proposal records; explicit provenance and no auto-execution. |
+| RA-ARS-03 | Agent Resource Allocation | Manual local controls in Symphony; validate five weights, show deterministic slot preview and separate unknown token/compute/cost evidence. |
+| RA-ARS-04 | Inter-Agent Communication | Typed, versioned, bounded, provenance-tagged artifacts; reject wrong scope and stale revisions; messages never grant authority. |
+| RA-ARS-05 | Research Coordinator | Offline deterministic scheduling and admission decisions; dependency and role gates, fairness and hard budget ceilings. |
+| RA-ARS-06 | Dynamic Research Planning | Offline deduplicated proposals against pinned plan; explicit acceptance criteria; no automatic plan commits. |
+| RA-ARS-07 | Continuous Evaluation Loop | Independent evaluation and defect evidence, traceable feedback, regression tests and no self-approval. |
+| RA-ARS-08 | Adaptive Resource Allocation | Offline simulation comparing fixed vs bounded adaptive policy; no increase of total budget or starvation of eligible roles. |
+| RA-ARS-09 | Autonomous Research Society Benchmark | Reproducible synthetic workloads and archived baselines: quality, accepted tasks, bugs, tokens, elapsed time and measured cost where available. |
+| RA-ARS-10 | Controlled Autonomous Research Society | Separate explicit authorization and completed dependency gates for identity, planning, orchestration, review and durable budgets; scoped pilot only, verified accounting, stop and recovery. No unrestricted execution. |
+
+Milestones 01–09 qualify reference/synthetic behavior only; completion of any preview does not qualify live authority. Existing RA-GRAPH-06 E25 checkpoint remains parked, and RA-GRAPH-07 dependencies unchanged. Final pilot also requires explicit review of applicable cloud cost/IAM and trusted runtime evidence before external resource use. Start with RA-ARS-01, then switch to forum or allocation UI as desired. No new cloud resources in this roadmap.
