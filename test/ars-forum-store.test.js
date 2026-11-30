@@ -74,3 +74,22 @@ test('owner drafts persist independently of synthetic records and name-based ref
   assert.equal(h.store.list('github/123').records[0].body,'Synthetic');
  }finally{if(h)h.db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('legacy owner history migrates without loss; replies are durable, scoped and idempotent',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ars-threads-')),path=join(dir,'forum.db');
+ let h;
+ try{
+  const old=new DatabaseSync(path);
+  old.exec("CREATE TABLE ars_forum_owner_v1 (repository TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, area TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(repository,seq), UNIQUE(repository,id)); INSERT INTO ars_forum_owner_v1 VALUES ('github/123',1,'legacy','general','Existing discussion',1000)");
+  old.close();
+  h=open(path,()=>1000,{ownerDrafts:true});
+  const root=h.store.list('github/123').records[0];assert.equal(root.body,'Existing discussion');assert.equal(root.replyTo,undefined);
+  const input={...draft('reply','Reply'),replyTo:1};
+  const reply=h.store.append('github/123',input);assert.equal(reply.replyTo,1);
+  assert.deepEqual(h.store.append('github/123',input),reply);
+  for(const [key,p] of [['github/456',input],['github/123',{...draft('bad','Wrong area','track:Other'),replyTo:1}],['github/123',{...draft('bad'),replyTo:2}],['github/123',{...draft('bad'),replyTo:99}],['github/123',draft('reply','Reply')]])assert.throws(()=>h.store.append(key,p));
+  h.db.close();h=null;h=open(path,()=>1000,{ownerDrafts:true});
+  assert.deepEqual(h.store.list('github/123').records,[root,reply]);
+  assert.deepEqual(h.store.list('github/123',{after:1}).records,[reply]);
+ }finally{if(h)h.db.close();rmSync(dir,{recursive:true,force:true});}
+});

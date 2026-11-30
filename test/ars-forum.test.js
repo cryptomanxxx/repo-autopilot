@@ -18,11 +18,11 @@ test('history validation rejects cross-repository, wrong identity, gaps and synt
  assert.equal(validForumPage(p,'owner/repo',123,0),true);
  assert.equal(validForumPage(p,'owner/other',123,0),false);
  assert.equal(validForumPage(p,'owner/repo',456,0),false);
- for(const patch of [{sequence:2},{repositoryId:456},{repository:'owner/other'},{provenance:'synthetic-human-draft'},{dispatchAuthorized:true}])assert.equal(validForumPage({...p,records:[{...p.records[0],...patch}]},'owner/repo',123,0),false);
+ for(const patch of [{sequence:2},{repositoryId:456},{repository:'owner/other'},{provenance:'synthetic-human-draft'},{dispatchAuthorized:true},{replyTo:1},{replyTo:0}])assert.equal(validForumPage({...p,records:[{...p.records[0],...patch}]},'owner/repo',123,0),false);
 });
 test('explicit saves, history pagination, uncertain retry and scope changes',async()=>{
  const node=()=>({value:'',textContent:'',children:[],events:{},append(n){this.children.push(n);},replaceChildren(){this.children=[];},addEventListener(k,v){this.events[k]=v;}});
- const nodes=Object.fromEntries(['forum-area','forum-draft','forum-local-messages','forum-status','forum-topic','forum-scope','forum-form','forum-plan-status','forum-refresh','forum-save','forum-more','forum-history-status'].map(id=>[id,node()]));
+ const nodes=Object.fromEntries(['forum-area','forum-draft','forum-local-messages','forum-status','forum-topic','forum-scope','forum-form','forum-plan-status','forum-refresh','forum-save','forum-more','forum-history-status','forum-reply-status','forum-cancel-reply'].map(id=>[id,node()]));
  const original=globalThis.document;globalThis.document={getElementById:id=>nodes[id],createElement:node};
  let repo='owner/repo',active=true;
  const requests=[];
@@ -66,5 +66,29 @@ test('explicit saves, history pagination, uncertain retry and scope changes',asy
   assert.equal(nodes['forum-area'].value,'track:OPA-W');assert.equal(nodes['forum-draft'].value,'Keep this draft');
   const stale=refreshForum({force:true});active=false;clearForum();requests[15].resolve(snapshot(repo,['STALE']));await stale;
   assert.equal(nodes['forum-save'].disabled,true);assert.equal(nodes['forum-local-messages'].children.length,0);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('explicit thread reply retains root destination and groups replies after reload',async()=>{
+ const node=()=>({value:'',textContent:'',children:[],events:{},append(n){this.children.push(n);},replaceChildren(){this.children=[];},addEventListener(k,v){this.events[k]=v;}});
+ const nodes=Object.fromEntries(['forum-area','forum-draft','forum-local-messages','forum-status','forum-topic','forum-scope','forum-form','forum-plan-status','forum-refresh','forum-save','forum-more','forum-history-status','forum-reply-status','forum-cancel-reply'].map(id=>[id,node()]));
+ const original=globalThis.document;globalThis.document={getElementById:id=>nodes[id],createElement:node};
+ const repo='owner/repo',root=record(repo,123,1,{area:'track:RA-ARS'});let saved=null;
+ const api=async(path,body)=>{
+  if(path.startsWith('/api/research-plan'))return snapshot(repo,['RA-ARS']);
+  if(body){assert.equal(body.draft.replyTo,1);assert.equal(body.draft.area,root.area);saved=record(repo,123,2,body.draft);return saved;}
+  return page(repo,123,saved?[root,saved]:[root]);
+ };
+ try{
+  initForum({selected:()=>repo,isActive:()=>true,api});await refreshForum();
+  const reply=()=>nodes['forum-local-messages'].children[0].children[0].events.click();
+  nodes['forum-draft'].value='Unrelated draft';reply();assert.match(nodes['forum-status'].textContent,/Clear or save/);
+  nodes['forum-draft'].value='';reply();assert.equal(nodes['forum-area'].value,root.area);assert.equal(nodes['forum-area'].disabled,true);
+  nodes['forum-draft'].value='Thread reply';await refreshForum({force:true});assert.match(nodes['forum-reply-status'].textContent,/#1/);
+  assert.equal(nodes['forum-draft'].value,'Thread reply');await saveForum();
+  assert.equal(saved.replyTo,1);assert.equal(nodes['forum-local-messages'].children.length,1);
+  assert.match(nodes['forum-local-messages'].children[0].children[1].children[0].textContent,/Thread reply/);
+  clearForum();await refreshForum();assert.equal(nodes['forum-local-messages'].children.length,1);
+  assert.match(nodes['forum-local-messages'].children[0].children[1].children[0].textContent,/Thread reply/);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
