@@ -36,13 +36,16 @@ test('local sliders validate weights, react to pool changes and reset',()=>{
   $('symphony-agents').value='unknown';assert.equal(resetAllocation().state,'blocked');
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
-test('Symphony contains all labelled sliders and resets local allocation on session reset',()=>{
+test('Agents contains all labelled sliders and shares the Symphony pool',()=>{
  const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');
  const view=readFileSync(new URL('../worker/public/symphony-view.js',import.meta.url),'utf8');
+ const agents=html.split('<section id="research-panel-agents"')[1].split('</section>')[0];
+ const symphony=html.split('<section id="research-panel-symphony"')[1].split('</section>')[0];
+ assert.ok(!symphony.includes('ars-allocation-title'));
  for(const r of ARS_ROLES){
-  assert.ok(html.includes('for="ars-weight-'+r.id+'"'));
-  assert.ok(html.includes('id="ars-weight-'+r.id+'" type="range" min="0" max="100" step="1"'));
+  assert.ok(agents.includes('for="ars-weight-'+r.id+'"'));
+  assert.ok(agents.includes('id="ars-weight-'+r.id+'" type="range" min="0" max="100" step="1"'));
  }
- assert.match(view,/export function resetSymphonySession\(\)\{[\s\S]*?resetAllocation\(\);/);
+ assert.match(view,/if\(!preserveAllocation\)resetAllocation\(\)/);
  assert.match(view,/symphony-agents'\)\.onchange=refreshSessionPreview/);
 });

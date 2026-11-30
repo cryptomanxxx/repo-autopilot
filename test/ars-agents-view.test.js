@@ -31,5 +31,6 @@ test('Agents panel explicitly separates reference definitions and unknown live s
  assert.match(panel,/REFERENCE ONLY/);assert.match(panel,/Registered agents<\/span><strong>Unknown/);
  assert.match(panel,/Active agents<\/span><strong>Unknown/);
  assert.match(panel,/id="ars-agent-catalogue"/);
- assert.doesNotMatch(panel,/<button/);
+ assert.match(panel,/id="ars-allocation-reset"/);
+ assert.equal((panel.match(/<button\b/g)||[]).length,1);
 });
