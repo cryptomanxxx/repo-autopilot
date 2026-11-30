@@ -1,5 +1,5 @@
-// Isolated SQLite reference only. Caller supplies trusted repository scope,
-// clock and synchronous serialized rollback transaction. No production binding.
+// Separate synthetic and owner draft tables. Caller supplies trusted scope,
+// clock and synchronous serialized rollback transaction.
 export const FORUM_LIMITS=Object.freeze({repositories:32,messagesPerRepository:256,bodyBytes:4096});
 const repositoryKey=v=>{
  if(typeof v!=='string'||!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(v)||v.split('/').some(s=>s==='.'||s==='..'))throw Error('Invalid repository');
@@ -9,7 +9,7 @@ const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const area=v=>typeof v==='string'&&(v==='general'||v.startsWith('track:')&&v.slice(6).trim().length>0&&v.length<=126)&&!/[\u0000-\u001f\u007f]/.test(v);
 const timestamp=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=['id','area','body'];
-function draft(input){
+export function validateForumDraft(input){
  if(!input||typeof input!=='object')throw Error('Invalid draft');
  const d=Object.getOwnPropertyDescriptors(input);
  if(Reflect.ownKeys(d).length!==fields.length||!fields.every(k=>Object.hasOwn(d,k)&&Object.hasOwn(d[k],'value')))throw Error('Invalid draft');
@@ -24,10 +24,9 @@ export class ArsForumStore{
   this.table=this.ownerDrafts?'ars_forum_owner_v1':'ars_forum_reference_v1';
   sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (repository TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, area TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(repository,seq), UNIQUE(repository,id))`);
  }
- // Trusted scope is separate from the untrusted draft. Only synthetic human
- // drafts are represented; no claims about real authors or authenticated agents.
+ // Trusted scope is separate from the untrusted draft. No agent attribution.
  append(repository,input){
-  const key=repositoryKey(repository),d=draft(input);
+  const key=repositoryKey(repository),d=validateForumDraft(input);
   return this.transaction(()=>{
    const existing=this.sql.exec(`SELECT seq,id,area,body,created_at FROM ${this.table} WHERE repository=? AND id=?`,key,d.id).toArray()[0];
    if(existing){
