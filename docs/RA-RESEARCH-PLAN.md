@@ -190,3 +190,30 @@ CI runs 46433906114 and 46433906053 reported one failed test (524 passed, one sk
 ## RA-GRAPH-06D5 — Durable storage diagnostic interface
 
 Add a manually triggered Symphony panel for the existing owner-only home-repository storage diagnostic. Display five validated boolean checks, count and sanitized JSON; warn on unconfirmed cleanup, reject inconsistent or authority-bearing results, prevent concurrent duplicate clicks and discard late results on scope/tab/logout clear. No automated retries, polling, new endpoint, binding or resource. The existing diagnostic creates and removes isolated tables in the existing SQLite database, consuming existing quota; no production journal writes. UI regression added; local tests not run. PR #191 merged with both P2 findings resolved and green CI. Manifest unchanged because the eight-reference cap is reached. Production experiment 2 and actual Durable Object restart qualification remain pending.
+
+## RA-GRAPH-06D6 — Production storage experiment 2 (operator observation)
+
+- Date: 2026-11-30; operator screenshot `Screenshot_20261130-151959.png`, local display time 15:19 (Europe/Stockholm context). No server timestamp or deployed commit appears in the screenshot.
+- Environment: operator-reported published Repo Autopilot Cloudflare Worker, Research → Symphony → Durable storage diagnostic. Manually triggered after PR #192 merged. PR #191 provides the isolated SQLite diagnostic and #192 its UI. Verified merged source revision associated with #192: `464274e3e28e15bb7882b48247d2cb94d022e0d4`; exact deployment revision not independently established by the screenshot.
+- Evidence: transcription of operator screenshot, not an independently captured HTTP response or signed audit receipt. UI message: “5/5 synthetic storage checks passed — live agents and production journal not verified.”
+
+```json
+{
+  "state": "reference-passed",
+  "synthetic": true,
+  "liveVerified": false,
+  "dispatchAuthorized": false,
+  "journalWriteAuthorized": false,
+  "checks": {
+    "recorded": true,
+    "readBack": true,
+    "replayRejected": true,
+    "rollback": true,
+    "cleanup": true
+  }
+}
+```
+
+All five synthetic checks reported passed, including rollback following the two corrected P2 findings in PR #191. Combined with experiment 1, eight of eight reported checks passed across the two experiments; these are not statistical reliability measurements. Evidence supports signed ingestion, readback through fresh journal instances, replay rejection, rollback after an injected receipt-write failure, and cleanup of the isolated diagnostic namespace in the existing Cloudflare SQLite environment. It does not prove survival across a real Durable Object restart, independent cleanup inspection, production journal integration, remote agent identity, actual AI execution, trusted clocks, resource usage or autonomous authority. No additional experiment was executed while preparing this archive; no new resources or permissions added.
+
+Next: qualify bounded persistence across separate authenticated requests, distinguishing fresh journal instances from an actual Durable Object restart; retain isolation and explicit cleanup controls. Verify deployment revision where available. RA-GRAPH-06 remains incomplete, and RA-GRAPH-07 remains dependent on it. Manifest unchanged because the eight-reference cap is reached; preserve all existing references.
