@@ -1,4 +1,4 @@
-import {initAllocation,resetAllocation,renderAllocation} from './ars-allocation-view.js?v=rotation-03c';
+import {initAllocation,resetAllocation,renderAllocation} from './ars-allocation-view.js?v=balanced-allocation';
 import {createResearchScope} from './research-scope.js';
 import {normalizeSymphonyState,SYMPHONY_REVISION} from './symphony-state.js';
 const $=id=>document.getElementById(id);
