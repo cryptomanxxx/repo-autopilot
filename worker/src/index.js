@@ -1,4 +1,4 @@
-import {crossRequestDiagnostic,inspectCrossRequestDiagnostic,recoverPartialDiagnostic} from './agent-cross-request-diagnostic.js';
+import {crossRequestDiagnostic,inspectCrossRequestDiagnostic,recoverPartialDiagnostic,preparePartialDiagnostic} from './agent-cross-request-diagnostic.js';
 import {storageDiagnostic} from './agent-storage-diagnostic.js';
 import {readSymphonyReference} from './symphony-journal-bridge.js';
 import {CloudScheduler} from './cloud-scheduler.js';
@@ -29,6 +29,7 @@ export class ChatStore extends DurableObject {
   }
   inspectCrossRequestDiagnostic(){return this.#runCrossDiagnostic(()=>inspectCrossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn)));}
   observationCrossRequestDiagnostic(phase,expectedRunId){return this.#runCrossDiagnostic(()=>crossRequestDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),phase,expectedRunId));}
+  prepareCrossRequestDiagnostic(){return this.#runCrossDiagnostic(()=>preparePartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn)));}
   recoverCrossRequestDiagnostic(expectedRunId){return this.#runCrossDiagnostic(()=>recoverPartialDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn),expectedRunId));}
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
