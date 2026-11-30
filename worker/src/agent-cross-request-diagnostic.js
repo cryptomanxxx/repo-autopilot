@@ -1,15 +1,22 @@
 // One bounded synthetic experiment slot; no production journal access.
-import {SymphonyJournal} from './symphony-journal.js';
+import {SymphonyJournal,createSymphonySession,symphonyTransition} from './symphony-journal.js';
 import {SymphonyObservationJournal} from './symphony-observation-journal.js';
-import {encodeSignedObservation,receiveObservationReference} from './agent-observation-transport.js';
+import {encodeSignedObservation,decodeSignedObservation,receiveObservationReference} from './agent-observation-transport.js';
 const tables=['symphony_session','symphony_history','symphony_observation_keys','symphony_observation_receipts'];
 const prefix='diagnostic_cross_v1_',meta=prefix+'experiment';
 const names=[meta,...tables.map(t=>prefix+t)];
 const base=()=>({state:'blocked',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 export async function crossRequestDiagnostic(sql,tx,phase,expectedRunId){
+ return runDiagnostic(sql,tx,phase,expectedRunId,false);
+}
+// Internal reference only: not wired to HTTP/RPC or the UI. Caller must serialize the slot.
+export async function recoverPartialDiagnostic(sql,tx,expectedRunId){
+ return runDiagnostic(sql,tx,'recover',expectedRunId,true);
+}
+async function runDiagnostic(sql,tx,phase,expectedRunId,allowRecovery){
  const result=base();
- if(phase==='record'?expectedRunId!==undefined:!['read','finish'].includes(phase)||typeof expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(expectedRunId))return result;
+ if(phase==='record'?expectedRunId!==undefined:!(['read','finish'].includes(phase)||allowRecovery&&phase==='recover')||typeof expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(expectedRunId))return result;
  const exists=t=>sql.exec('SELECT name FROM sqlite_master WHERE name=?',t).toArray().length===1;
  const isolated={exec(q,...args){
   if(typeof q!=='string'||! /^(CREATE TABLE IF NOT EXISTS|SELECT|INSERT INTO|UPDATE) /.test(q)||!tables.some(t=>new RegExp('\\b'+t+'\\b').test(q))||q.includes(';'))throw Error('Unexpected SQL');
@@ -36,6 +43,35 @@ export async function crossRequestDiagnostic(sql,tx,phase,expectedRunId){
    receiver.register(o.agentId,spki,90000);
    if((await receiveObservationReference(wire,receiver)).state!=='recorded-reference')return result;
    return {...result,state:'recorded-reference',runId};
+  }
+  if(allowRecovery&&phase==='recover'){
+   // Only the last committed initialization boundary is recoverable with the original key.
+   const prepared=tx(()=>{
+    const m=readMeta();
+    if(m.run_id!==expectedRunId||m.phase!=='recorded')throw Error('Wrong recovery slot');
+    const rows=t=>sql.exec('SELECT * FROM '+prefix+t+' LIMIT 4').toArray();
+    const sessions=rows('symphony_session'),history=rows('symphony_history'),keys=rows('symphony_observation_keys'),receipts=rows('symphony_observation_receipts');
+    const s=createSymphonySession({repository:'diagnostic/reference',sessionId:m.run_id,planSha:'a'.repeat(40),milestoneIds:['RA-GRAPH-06'],durationMinutes:15,maxAgents:1,now:1000});
+    const reserved=symphonyTransition(s,{type:'reserve',repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,revision:0,agentId:'test-agent',milestoneId:'RA-GRAPH-06'},2000);
+    if(sessions.length!==1||sessions[0].slot!==1||sessions[0].snapshot!==JSON.stringify(reserved)||history.length!==2||keys.length!==1||receipts.length!==0)throw Error('Not recoverable');
+    for(const expected of [s,reserved])if(!history.some(h=>h.revision===expected.revision&&h.snapshot===JSON.stringify(expected)))throw Error('History mismatch');
+    const key=keys[0],binding=JSON.parse(key.snapshot);
+    const expectedBinding={repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,agentId:'test-agent',milestoneId:'RA-GRAPH-06',issuedAt:3000,expiresAt:90000,revoked:false,spkiHex:binding.spkiHex};
+    if(key.agent_id!=='test-agent'||typeof binding.spkiHex!=='string'||! /^[a-f0-9]{182}$/.test(binding.spkiHex)||key.snapshot!==JSON.stringify(expectedBinding))throw Error('Binding mismatch');
+    const wire=Uint8Array.from(m.wire.match(/../g),v=>parseInt(v,16));
+    const {observation}=decodeSignedObservation(wire);
+    const expected={repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,sessionRevision:1,agentId:'test-agent',agentRevision:1,milestoneId:'RA-GRAPH-06',observedAt:3000,status:'running',pr:null};
+    if(JSON.stringify(observation)!==JSON.stringify(expected))throw Error('Observation mismatch');
+    return {m,wire};
+   });
+   // The existing ingestion verifies the original signature and commits session/history/receipt atomically.
+   const fencedTx=fn=>tx(()=>{
+    if(JSON.stringify(readMeta())!==JSON.stringify(prepared.m))throw Error('Changed recovery slot');
+    return fn();
+   });
+   const receiver=new SymphonyObservationJournal(isolated,fencedTx,()=>3000);
+   if((await receiveObservationReference(prepared.wire,receiver)).state!=='recorded-reference')return result;
+   return {...result,state:'recovered-reference',runId:expectedRunId};
   }
   if(!['read','finish'].includes(phase))return result;
   const m=readMeta();
