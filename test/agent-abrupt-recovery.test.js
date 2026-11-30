@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
+
+const moduleUrl=new URL('../worker/src/agent-cross-request-diagnostic.js',import.meta.url).href;
+const childSource=`
+import {DatabaseSync} from 'node:sqlite';
+import {crossRequestDiagnostic,inspectCrossRequestDiagnostic} from ${JSON.stringify(moduleUrl)};
+const [path,phase,fault,id]=process.argv.slice(1);
+const db=new DatabaseSync(path);
+const kill=()=>process.kill(process.pid,'SIGKILL');
+const sql={exec(q,...args){
+ const rows=db.prepare(q).all(...args);
+ if(fault==='during-init'&&q.startsWith('INSERT INTO diagnostic_cross_v1_experiment'))kill();
+ if(fault==='during-cleanup'&&q.startsWith('DROP TABLE diagnostic_cross_v1_'))kill();
+ return {toArray:()=>rows};
+}};
+const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{
+ const r=fn();db.exec('COMMIT');return r;
+}catch(e){db.exec('ROLLBACK');throw e;}};
+try{
+ const result=phase==='inspect'?inspectCrossRequestDiagnostic(sql,tx):await crossRequestDiagnostic(sql,tx,phase,id);
+ if(fault==='after-record'&&result.state==='recorded-reference')kill();
+ if(fault==='after-read'&&result.state==='read-reference')kill();
+ console.log(JSON.stringify(result));
+}finally{db.close();}
+`;
+
+function fixture(fn){
+ const dir=mkdtempSync(join(tmpdir(),'ra-abrupt-')),path=join(dir,'journal.sqlite');
+ const inspect=f=>{const db=new DatabaseSync(path);try{return f(db);}finally{db.close();}};
+ try{
+  inspect(db=>db.exec("CREATE TABLE symphony_session (snapshot TEXT); INSERT INTO symphony_session VALUES ('keep')"));
+  const invoke=(phase,id,fault='none')=>{
+   const p=spawnSync(process.execPath,['--input-type=module','-e',childSource,path,phase,fault,...(id===undefined?[]:[id])],{encoding:'utf8',timeout:15000});
+   assert.ifError(p.error);
+   if(fault!=='none'){assert.equal(p.signal,'SIGKILL',p.stderr);assert.equal(p.status,null);assert.equal(p.stdout,'');return;}
+   assert.equal(p.status,0,p.stderr);
+   const r=JSON.parse(p.stdout);
+   assert.equal(r.synthetic,true);
+   for(const k of ['liveVerified','dispatchAuthorized','journalWriteAuthorized'])assert.equal(r[k],false);
+   return r;
+  };
+  fn(invoke,inspect);
+  assert.equal(inspect(db=>db.prepare('SELECT snapshot FROM symphony_session').get().snapshot),'keep');
+ }finally{rmSync(dir,{recursive:true,force:true});}
+}
+
+test('SIGKILL after committed record and read before acknowledgement preserves run identity', {skip:process.platform==='win32'},()=>fixture((invoke,inspect)=>{
+ invoke('record',undefined,'after-record');
+ const m=invoke('inspect');assert.equal(m.state,'occupied');assert.equal(m.phase,'recorded');assert.match(m.runId,/^[a-f0-9]{32}$/);
+ assert.equal(invoke('record').state,'blocked');
+ invoke('read',m.runId,'after-read');
+ const recovered=invoke('inspect');assert.equal(recovered.runId,m.runId);assert.equal(recovered.phase,'read');
+ const r=invoke('read',m.runId);assert.equal(r.state,'read-reference');assert.equal(r.readBack,true);
+ const f=invoke('finish',m.runId);assert.equal(f.state,'reference-passed');assert.equal(f.replayRejected,true);assert.equal(f.cleanup,true);
+ assert.equal(invoke('inspect').state,'empty');
+}));
+
+test('SIGKILL inside initialization and cleanup transactions rolls back isolated changes', {skip:process.platform==='win32'},()=>fixture((invoke,inspect)=>{
+ invoke('record',undefined,'during-init');
+ assert.equal(invoke('inspect').state,'empty');
+ const first=invoke('record');assert.equal(first.state,'recorded-reference');
+ assert.equal(invoke('read',first.runId).state,'read-reference');
+ const snapshot=()=>inspect(db=>db.prepare("SELECT name FROM sqlite_master WHERE substr(name,1,20)='diagnostic_cross_v1_' ORDER BY name").all());
+ const before=snapshot();assert.equal(before.length,5);
+ invoke('finish',first.runId,'during-cleanup');
+ assert.deepEqual(snapshot(),before);
+ const m=invoke('inspect');assert.equal(m.state,'occupied');assert.equal(m.runId,first.runId);assert.equal(m.phase,'read');
+ const f=invoke('finish',first.runId);assert.equal(f.state,'reference-passed');assert.equal(f.replayRejected,true);assert.equal(f.cleanup,true);
+ assert.equal(invoke('inspect').state,'empty');
+}));
