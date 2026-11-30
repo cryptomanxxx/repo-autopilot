@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-30",
+  "source": "Transcribed operator screenshot; not raw HTTP capture or independent database telemetry",
+  "associatedMainRevision": "78133e297fc6543f3498b41c9b182e8154080e4a",
+  "deployedRevisionIndependentlyVerified": false,
+  "workflows": {
+    "ci": {
+      "runNumber": 625,
+      "id": 46497210116,
+      "conclusion": "success"
+    },
+    "worker": {
+      "runNumber": 470,
+      "id": 46497210186,
+      "conclusion": "success",
+      "completedAt": "2026-11-30T19:38:21Z"
+    }
+  },
+  "experiment": {
+    "number": 8,
+    "localDisplayTime": "20:40 Europe/Stockholm",
+    "method": "Manual synthetic observation integration diagnostic in Symphony Control Center",
+    "displayedSummary": "6/6 synthetic integration checks passed — live agents and production journal not verified.",
+    "result": {
+      "state": "reference-passed",
+      "synthetic": true,
+      "liveVerified": false,
+      "dispatchAuthorized": false,
+      "journalWriteAuthorized": false,
+      "checks": {
+        "reservationExcluded": true,
+        "signedIngestion": true,
+        "receiptProjection": true,
+        "replayRejected": true,
+        "revocationDowngrade": true,
+        "cleanup": true
+      }
+    },
+    "passedChecks": 6,
+    "totalChecks": 6,
+    "limitations": [
+      "One operator-observed synthetic run. All authority flags false.",
+      "Exact served revision not independently established by screenshot; associated CI and Worker deployment succeeded.",
+      "Cleanup is a reported diagnostic result, not a separate database inspection.",
+      "No raw HTTP response, signed packet, independent storage telemetry, run ID, or instance marker archived.",
+      "No live agent recovery, production journal integration, resource capacity measurement or cost verification established."
+    ]
+  }
+}
