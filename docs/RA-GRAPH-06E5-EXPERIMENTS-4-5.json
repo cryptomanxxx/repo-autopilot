@@ -1,0 +1,122 @@
+{
+  "date": "2026-11-30",
+  "source": "Transcribed operator screenshots; not raw HTTP capture",
+  "associatedMainRevision": "047c1fde4c4c4994d3521471a5b909b4340188c0",
+  "deployedRevisionIndependentlyVerified": false,
+  "experiments": [
+    {
+      "number": 4,
+      "localDisplayTime": "16:53–16:56 Europe/Stockholm",
+      "clientReloadVerified": false,
+      "results": [
+        {
+          "phase": "inspect",
+          "state": "empty",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false
+        },
+        {
+          "phase": "record",
+          "state": "recorded-reference",
+          "runId": "d647fa478562aec5fc1f0a0a8c64a37c",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false
+        },
+        {
+          "phase": "read",
+          "state": "read-reference",
+          "runId": "d647fa478562aec5fc1f0a0a8c64a37c",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false,
+          "readBack": true
+        },
+        {
+          "phase": "finish",
+          "state": "reference-passed",
+          "runId": "d647fa478562aec5fc1f0a0a8c64a37c",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false,
+          "replayRejected": true,
+          "cleanup": true
+        },
+        {
+          "phase": "inspect",
+          "state": "empty",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "localDisplayTime": "16:56–17:03 Europe/Stockholm",
+      "clientReload": "Operator procedure and reset client evidence observed; no independent browser instrumentation",
+      "beforeReload": [
+        {
+          "phase": "inspect",
+          "state": "empty",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false
+        },
+        {
+          "phase": "record",
+          "state": "recorded-reference",
+          "runId": "eda20798bf5fb819c5d717ba2610d7ba",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false
+        }
+      ],
+      "afterReload": [
+        {
+          "phase": "inspect",
+          "state": "occupied",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false,
+          "runId": "eda20798bf5fb819c5d717ba2610d7ba",
+          "storedPhase": "recorded"
+        },
+        {
+          "phase": "read",
+          "state": "read-reference",
+          "runId": "eda20798bf5fb819c5d717ba2610d7ba",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false,
+          "readBack": true
+        },
+        {
+          "phase": "finish",
+          "state": "reference-passed",
+          "runId": "eda20798bf5fb819c5d717ba2610d7ba",
+          "synthetic": true,
+          "liveVerified": false,
+          "dispatchAuthorized": false,
+          "journalWriteAuthorized": false,
+          "replayRejected": true,
+          "cleanup": true
+        }
+      ],
+      "postFinishInspection": null
+    }
+  ],
+  "actualDurableObjectRestartVerified": false,
+  "liveAgentExecutionVerified": false,
+  "resourceConsumptionVerified": false
+}
