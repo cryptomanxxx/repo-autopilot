@@ -1,6 +1,6 @@
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
-import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=auto-evidence';
+import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=agent-reference-view';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=ci-probe-171';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';

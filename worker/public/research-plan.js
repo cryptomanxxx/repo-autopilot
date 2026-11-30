@@ -1,3 +1,4 @@
+import {agentActivityModel,agentObservationLabel} from './research-agent-view.js?v=1';
 import {evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
 import {mountResearchNetwork} from './research-network.js?v=158';
 import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=158';
@@ -49,6 +50,8 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
  const model=researchPlanModel(repository,snapshot);
  if(!model){view.selected=null;if(!snapshot||snapshot.repository!==repository){view.query='';view.track='';view.state='';view.mode='graph';}status.textContent=snapshot?.repository===repository?({missing:'No research-plan.json on the default branch.',invalid:'Invalid research plan manifest.',error:'Research plan unavailable. Refresh to retry.',loading:'Loading research plan…'})[snapshot.state]||'Research plan unavailable.':'Load the selected repository research plan.';return;}
  const items=model.flatMap(g=>g.items);
+ const agentModel=agentActivityModel(snapshot);
+ const agentRefs=i=>agentModel.byMilestone.get(i.id)||[];
  const merged=items.filter(i=>i.state==='merged').length;
  status.textContent=merged+' of '+items.length+' milestones have verified merge evidence. Unmapped is not proof of incompletion. Revision: '+snapshot.sha.slice(0,12);
  const coverage=evidenceCoverageLabel(snapshot);
@@ -71,6 +74,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
   const count=items.reduce((sum,i)=>sum+liveRefs(i).length,0);
   container.append(el('p',snapshot.livePullsState==='loaded'?'Live PR declarations: '+count+' linked; '+snapshot.unmatchedOpenPulls+' unmatched in the sampled open PRs'+(snapshot.livePullsLimited?' (sample limit reached).':'.')+' Provisional links are not completion evidence.':'Live PR discovery unavailable. Registered evidence is shown separately.','muted small'));
  }
+ container.append(el('p',agentModel.label,'muted small'));
  const updates=el('p',undefined,'rp-update-summary');updates.setAttribute('role','status');
  const highlight=button('Highlight latest changes',()=>{
   if(!view.latest.length)return;
@@ -142,7 +146,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    for(const g of visible){
     const section=el('section',undefined,'rp-track');section.append(el('h4',g.title),source(g));
     const list=el('ul');
-    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));for(const p of progressRefs(i))row.append(link(' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));for(const p of liveRefs(i))row.append(link(' Live PR #'+p.pr+' (declared)',base+'/pull/'+p.pr));mark(row,i);list.append(row);}
+    for(const i of g.items){const row=el('li',stateLabel(i)+' — '+i.label);row.dataset.state=i.state;if(i.pr!==null)row.append(link(' PR #'+i.pr,base+'/pull/'+i.pr));for(const p of progressRefs(i))row.append(link(' Progress PR #'+p.pr+' ('+evidenceLabel(p)+')',base+'/pull/'+p.pr));for(const p of liveRefs(i))row.append(link(' Live PR #'+p.pr+' (declared)',base+'/pull/'+p.pr));if(agentRefs(i).length)row.append(el('span',' · '+agentRefs(i).length+' reference agent observations'));mark(row,i);list.append(row);}
     section.append(list);panel.append(section);
    }
    updateSummary();return;
@@ -169,6 +173,13 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    }
    if(item.waitingFor?.length)detail.append(el('p','Waiting for: '+item.waitingFor.join(', ')));
    if(item.unknownDependencies?.length)detail.append(el('p','Undeclared prerequisites: '+item.unknownDependencies.join(', ')));
+   detail.append(el('h4','Agent activity'),el('p',agentModel.label,'muted small'));
+   if(!agentRefs(item).length)detail.append(el('p','No reference observations for this milestone. Live activity unknown.','muted small'));
+   for(const a of agentRefs(item)){
+    const entry=el('p',agentObservationLabel(a),'small');
+    if(a.pr!==null)entry.append(link(' · Reported PR #'+a.pr,base+'/pull/'+a.pr));
+    detail.append(entry);
+   }
    if(item.pr!==null)detail.append(link('View PR #'+item.pr,base+'/pull/'+item.pr));
    if(liveRefs(item).length){
     detail.append(el('h4','Live PR declarations'),el('p','Declared by PR author, not verified task assignment or completion.','muted small'));
@@ -182,7 +193,7 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
   function makeNode(i){
    const b=button(i.id,()=>showDetail(i.id));b.className='rp-node';b.dataset.state=i.state;b.dataset.dependency=i.dependencyState||'unknown';
    b.setAttribute('aria-label',i.id+' — '+stateLabel(i)+' — '+dependencyLabel(i));b.setAttribute('aria-pressed','false');
-   b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':i.state==='partial'?'◐':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));buttons.set(i.id,b);return b;
+   b.prepend(el('span',i.state==='merged'?'✓':i.state==='unverified'?'?':i.state==='partial'?'◐':'○','rp-symbol'));if(i.dependencyState==='waiting')b.append(el('span','Prerequisite pending','rp-dependency-note'));if(agentRefs(i).length)b.append(el('span',agentRefs(i).length+' reference agent observations','rp-dependency-note'));buttons.set(i.id,b);return b;
   }
   function wrapNode(i){
    const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;card.dataset.live=String(liveRefs(i).length>0);
