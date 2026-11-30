@@ -4,11 +4,11 @@ import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview,sympho
 import {readFileSync} from 'node:fs';
 test('unconnected and unavailable metrics remain unknown',()=>{for(const m of [null,{state:'unavailable'}])assert.ok(symphonyMetrics(m).every(([,v])=>v==='Unknown'));});
 test('historical zero and numeric usage distinct from unknown',()=>{const v=Object.fromEntries(symphonyMetrics({running:0,retrying:1,blocked:2,totals:{inputTokens:10,outputTokens:4,totalTokens:14,aggregateRuntimeSeconds:2.5}}));assert.equal(v['Running sessions'],'0');assert.equal(v['Total tokens'],'14');assert.equal(v['Aggregate session runtime (seconds)'],'2.5');assert.equal(v['Remaining account quota'],'Unknown');assert.equal(v['Total queued tasks'],'Unknown');});
-test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
+test('markup preserves disabled agent controls and local-only input',()=>{const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result'])assert.equal(html.split('id="'+id+'"').length,2);for(const label of ['START','PAUSE','STOP ALL AGENTS'])assert.ok(html.includes('<button type="button" disabled>'+label+'</button>'));});
 function mockDOM(){
  const nodes=new Map();
  function node(){return {children:[],textContent:'',value:'',checked:false,files:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}};}
- for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result'])nodes.set(id,node());
+ for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result'])nodes.set(id,node());
  return {nodes,document:{getElementById:id=>nodes.get(id),createElement:()=>node()}};
 }
 const bytes=()=>new TextEncoder().encode(JSON.stringify({generated_at:'2026-01-01T00:00:00Z',counts:{running:0,retrying:0,blocked:0},running:[],retrying:[],blocked:[],codex_totals:{input_tokens:0,output_tokens:0,total_tokens:0,seconds_running:0},rate_limits:null}));
@@ -82,5 +82,21 @@ test('manual diagnostic suppresses concurrent clicks and discards late results a
   const pending=button.onclick();assert.equal(button.disabled,true);await button.onclick();assert.equal(calls,1);
   clearSymphonyProbe();release({state:'observed',mergeAuthorized:false});await pending;
   assert.equal(nodes.get('symphony-probe-result').hidden,true);assert.equal(nodes.get('symphony-probe-result').textContent,'');assert.equal(button.disabled,false);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('runtime diagnostic is manual, home-scoped, bounded and rejects concurrent or stale results',async()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{
+  let repo='other/repo',active=true,release;const calls=[];
+  initSymphony({repository:()=>repo,home:()=> 'owner/repo',isActive:()=>active,api:(...args)=>{calls.push(args);return new Promise(resolve=>{release=resolve;});}});
+  const button=nodes.get('symphony-runtime-run'),result=nodes.get('symphony-runtime-result'),status=nodes.get('symphony-runtime-status');
+  const response={state:'reference-passed',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:{signature:true,tamperRejected:true,replayRejected:true}};
+  await button.onclick();assert.equal(calls.length,0);repo='owner/repo';active=false;await button.onclick();assert.equal(calls.length,0);active=true;
+  const pending=button.onclick();await button.onclick();assert.deepEqual(calls,[['/api/symphony/observation-diagnostic',{repository:'owner/repo'},45000]]);
+  release(response);await pending;assert.equal(result.hidden,false);assert.deepEqual(JSON.parse(result.textContent),response);assert.match(status.textContent,/live agents and production journal not verified/);
+  const stale=button.onclick();clearSymphonyProbe();release(response);await stale;assert.equal(result.hidden,true);assert.equal(result.textContent,'');
+  const invalid=button.onclick();release({...response,liveVerified:true});await invalid;assert.equal(result.hidden,true);assert.match(status.textContent,/invalid/);
+  const inconsistent=button.onclick();release({...response,checks:{...response.checks,signature:false}});await inconsistent;assert.equal(result.hidden,true);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

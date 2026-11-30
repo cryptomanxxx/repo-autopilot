@@ -43,8 +43,9 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false;
+let probeEpoch=0,probeBusy=false,runtimeBusy=false;
 export function clearSymphonyProbe(){
+  $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
 }
 export function clearSymphony(){
@@ -63,7 +64,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     if(probeBusy||!isProbeActive()||!api)return;
     const repo=selected(),raw=$('symphony-probe-pr').value;
     if(repo!==home()||! /^[1-9]\d{0,8}$/.test(raw)){$('symphony-probe-status').textContent='Select the home repository and enter a valid open PR number.';return;}
-    const epoch=++probeEpoch;probeBusy=true;$('symphony-probe-run').disabled=true;$('symphony-probe-result').hidden=true;$('symphony-probe-result').textContent='';$('symphony-probe-status').textContent='Reading GitHub evidence…';
+    const epoch=probeEpoch;probeBusy=true;$('symphony-probe-run').disabled=true;$('symphony-probe-result').hidden=true;$('symphony-probe-result').textContent='';$('symphony-probe-status').textContent='Reading GitHub evidence…';
     try{
       const result=await api('/api/symphony/ci-probe',{repository:repo,number:Number(raw)},45000);
       if(epoch!==probeEpoch||repo!==selected()||!isProbeActive())return;
@@ -71,6 +72,24 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       $('symphony-probe-result').textContent=JSON.stringify(result,null,2);$('symphony-probe-result').hidden=false;
     }catch{if(epoch===probeEpoch&&repo===selected()&&isProbeActive())$('symphony-probe-status').textContent='Diagnostic unavailable. Check your sign-in and retry manually.';}
     finally{probeBusy=false;$('symphony-probe-run').disabled=false;}
+  };
+  $('symphony-runtime-run').onclick=async()=>{
+    if(runtimeBusy||!isProbeActive()||!api)return;
+    const repo=selected();
+    if(!repo||repo!==home()){$('symphony-runtime-status').textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,button=$('symphony-runtime-run'),resultNode=$('symphony-runtime-result'),message=$('symphony-runtime-status');
+    const current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    runtimeBusy=true;button.disabled=true;resultNode.hidden=true;resultNode.textContent='';message.textContent='Running synthetic cryptographic diagnostic…';
+    try{
+      const r=await api('/api/symphony/observation-diagnostic',{repository:repo},45000);
+      if(!current())return;
+      const names=['signature','tamperRejected','replayRejected'];
+      if(!r||!['reference-passed','blocked'].includes(r.state)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false||!names.every(k=>typeof r.checks?.[k]==='boolean')||(r.state==='reference-passed')!==names.every(k=>r.checks[k]))throw Error('Invalid diagnostic result');
+      const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:Object.fromEntries(names.map(k=>[k,r.checks[k]]))};
+      message.textContent=r.state==='reference-passed'?'Synthetic crypto checks passed — live agents and production journal not verified.':'Synthetic diagnostic blocked — inspect checks.';
+      resultNode.textContent=JSON.stringify(safe,null,2);resultNode.hidden=false;
+    }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Retry manually.';}
+    finally{runtimeBusy=false;button.disabled=false;}
   };
   $('symphony-duration').onchange=refreshSessionPreview;
   $('symphony-agents').onchange=refreshSessionPreview;
