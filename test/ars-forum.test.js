@@ -55,10 +55,16 @@ test('explicit saves, history pagination, uncertain retry and scope changes',asy
   requests[6].resolve(record('owner/repo',123,23,oldDraft));await old;
   assert.equal(nodes['forum-local-messages'].children.length,1);assert.match(nodes['forum-local-messages'].children[0].textContent,/Other history/);
   assert.equal(nodes['forum-status'].textContent,'');assert.equal(requests.length,9);
+  nodes['forum-area'].value='track:OPA-W';nodes['forum-draft'].value='Track-specific draft';
   const refresh=refreshForum({force:true});requests[9].resolve({repository:repo,state:'missing'});await settle();
   requests[10].resolve(page(repo,456));await refresh;
   assert.equal(nodes['forum-area'].children.length,1);assert.equal(nodes['forum-save'].disabled,false);
-  const stale=refreshForum({force:true});active=false;clearForum();requests[11].resolve(snapshot(repo,['STALE']));await stale;
+  assert.equal(nodes['forum-draft'].value,'');assert.match(nodes['forum-status'].textContent,/Draft cleared/);
+  const restore=refreshForum({force:true});requests[11].resolve(snapshot(repo,['OPA-W']));await settle();requests[12].resolve(page(repo,456));await restore;
+  nodes['forum-area'].value='track:OPA-W';nodes['forum-draft'].value='Keep this draft';
+  const preserve=refreshForum({force:true});requests[13].resolve(snapshot(repo,['OPA-W']));await settle();requests[14].resolve(page(repo,456));await preserve;
+  assert.equal(nodes['forum-area'].value,'track:OPA-W');assert.equal(nodes['forum-draft'].value,'Keep this draft');
+  const stale=refreshForum({force:true});active=false;clearForum();requests[15].resolve(snapshot(repo,['STALE']));await stale;
   assert.equal(nodes['forum-save'].disabled,true);assert.equal(nodes['forum-local-messages'].children.length,0);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
