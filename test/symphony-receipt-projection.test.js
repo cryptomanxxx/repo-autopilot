@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {SymphonyJournal} from '../worker/src/symphony-journal.js';
 import {SymphonyObservationJournal} from '../worker/src/symphony-observation-journal.js';
 import {encodeSignedObservation,receiveObservationReference} from '../worker/src/agent-observation-transport.js';
-import {receiptActivity} from '../worker/src/symphony-receipt-projection.js';
+import {receiptActivity,RECEIPT_PROJECTION_LIMITS} from '../worker/src/symphony-receipt-projection.js';
 test('reference projection requires matching persisted receipt after signed ingestion',async()=>{
  const db=new DatabaseSync(':memory:');
  const sql={exec(q,...args){return {toArray:()=>db.prepare(q).all(...args)};}};
@@ -67,4 +67,42 @@ test('reference projection requires matching persisted receipt after signed inge
   db.prepare('DELETE FROM symphony_observation_receipts').run();
   assert.equal(project().state,'unavailable');
  }finally{db.close();}
+});
+
+test('receipt projection accepts bounded sequential signed workload and rejects excess without partial output',async()=>{
+ const db=new DatabaseSync(':memory:');let queries=0;
+ const sql={exec(q,...args){queries++;const rows=db.prepare(q).all(...args);return {toArray:()=>rows};}};
+ const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const plan={state:'loaded',repository:'owner/repo',sha:'a'.repeat(40),groups:[{items:[{id:'RA-GRAPH-06'}]}]};
+ try{
+  const j=new SymphonyJournal(sql,tx),receiver=new SymphonyObservationJournal(sql,tx,()=>3000);
+  const s=j.start({repository:plan.repository,sessionId:'run',planSha:plan.sha,milestoneIds:['RA-GRAPH-06'],durationMinutes:15,maxAgents:1,now:1000});
+  j.advance({type:'reserve',repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,revision:0,agentId:'agent',milestoneId:'RA-GRAPH-06'},2000);
+  const keys=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+  receiver.register('agent',Buffer.from(await crypto.subtle.exportKey('spki',keys.publicKey)).toString('hex'),90000);
+  const limit=RECEIPT_PROJECTION_LIMITS.receipts;
+  for(let i=1;i<=limit+1;i++){
+   const wire=await encodeSignedObservation({repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,sessionRevision:i,agentId:'agent',agentRevision:i,milestoneId:'RA-GRAPH-06',observedAt:3000,status:'running',pr:null},keys.privateKey);
+   assert.equal((await receiveObservationReference(wire,receiver)).state,'recorded-reference');
+   if(i===limit){
+    queries=0;
+    const r=receiptActivity(sql,tx,plan,3000);
+    assert.equal(r.state,'reference');assert.equal(r.activities[0].receiptRevision,i+1);
+    assert.ok(queries<=limit+8,'Adjacent history reuse: '+queries);
+   }
+  }
+  queries=0;
+  assert.deepEqual(receiptActivity(sql,tx,plan,3000),{state:'unavailable',activities:[],liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
+  assert.ok(queries<=4);
+  assert.equal(receiver.receipts().length,limit+1);
+ }finally{db.close();}
+});
+test('projection byte budget fails closed even when individual rows fit',()=>{
+ const plan={state:'loaded',repository:'owner/repo',sha:'a'.repeat(40),groups:[{items:[{id:'RA-GRAPH-06'}]}]};
+ const snapshot=JSON.stringify({version:1,repository:plan.repository,planSha:plan.sha,sessionId:'run',startedAt:1000,updatedAt:3000,deadline:901000,revision:128,maxAgents:1,stopRequested:false,clockFault:false,milestoneIds:['RA-GRAPH-06'],agents:[]});
+ // Simulate oversized aggregate adapter return to exercise the independent guard.
+ let reads=0;
+ const sql={exec(q){reads++;return {toArray:()=>q.includes('sqlite_master')?[{name:'symphony_session'}]:q.includes('symphony_session')?[{snapshot}]:Array.from({length:128},()=>({snapshot:'x'.repeat(65537)}))};}};
+ assert.equal(receiptActivity(sql,fn=>fn(),plan,3000).state,'unavailable');
+ assert.equal(reads,3);
 });
