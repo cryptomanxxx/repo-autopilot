@@ -43,11 +43,21 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false;
+let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false,crossCandidate=null;
 const crossPhases=['record','read','finish'];
-function crossButtons(){$('symphony-cross-inspect').disabled=crossBusy;for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage; }
+function crossButtons(){
+  $('symphony-cross-inspect').disabled=crossBusy;
+  for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage;
+  const confirm=$('symphony-cross-confirm');
+  $('symphony-cross-recovery').hidden=!crossCandidate;
+  $('symphony-cross-candidate').textContent=crossCandidate?'Recovery candidate: '+crossCandidate+' — structural metadata only; signature not yet verified.':'';
+  confirm.disabled=crossBusy||!crossCandidate;
+  if(!crossCandidate)confirm.checked=false;
+  $('symphony-cross-recover').disabled=crossBusy||!crossCandidate||!confirm.checked;
+}
+function crossClearCandidate(){crossCandidate=null;$('symphony-cross-confirm').checked=false;}
 export function clearSymphonyProbe(){
-  crossRun=null;crossStage=0;crossResults=[];crossRecovered=false;crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
+  crossRun=null;crossStage=0;crossResults=[];crossRecovered=false;crossClearCandidate();crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
   $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
@@ -119,15 +129,19 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
     if(!repo||repo!==home()){message.textContent='Select the home repository.';return;}
     const epoch=probeEpoch,current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
-    crossBusy=true;crossStage=3;crossRun=null;crossRecovered=false;crossButtons();
+    crossBusy=true;crossStage=3;crossRun=null;crossRecovered=false;crossClearCandidate();crossButtons();
     message.textContent='Inspecting isolated diagnostic storage…';
     try{
       const r=await api('/api/symphony/cross-request-inspect',{repository:repo},45000);
       if(!current())return;
       if(!r||!['empty','occupied','incomplete','blocked'].includes(r.state)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid inspection');
       if(r.state==='occupied'&&(typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||!['recorded','read'].includes(r.phase)))throw Error('Invalid metadata');
+      if(r.recoveryCandidate!==undefined&&(r.recoveryCandidate!==true||r.state!=='incomplete'||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)))throw Error('Invalid recovery metadata');
       const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
-      if(r.state==='occupied'){
+      if(r.recoveryCandidate===true){
+        crossCandidate=r.runId;safe.runId=r.runId;safe.recoveryCandidate=true;
+        message.textContent='Partial experiment candidate found. Confirm recovery explicitly; no signature validity established yet.';
+      }else if(r.state==='occupied'){
         safe.runId=r.runId;safe.phase=r.phase;crossRun=r.runId;crossRecovered=true;crossStage=1;
         message.textContent='Stored experiment found. Manually read and revalidate it before finish. Metadata alone does not establish recovery.';
       }else if(r.state==='empty'){
@@ -137,6 +151,25 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       crossResults.push({phase:'inspect',...safe,...(r.state==='occupied'?{storedPhase:r.phase,phase:'inspect'}:{})});
       result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
     }catch{if(current())message.textContent='Inspection unavailable or invalid. Stop: retry inspection manually.';}
+    finally{crossBusy=false;crossButtons();}
+  };
+  $('symphony-cross-confirm').onchange=crossButtons;
+  $('symphony-cross-recover').onclick=async()=>{
+    if(crossBusy||!crossCandidate||!$('symphony-cross-confirm').checked||!isProbeActive()||!api)return;
+    const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
+    if(!repo||repo!==home()){crossClearCandidate();crossButtons();message.textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,expectedRun=crossCandidate,current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    crossBusy=true;crossClearCandidate();crossRun=null;crossStage=3;crossButtons();
+    message.textContent='Verifying original signed observation and recovering isolated state…';
+    try{
+      const r=await api('/api/symphony/cross-request-recover',{repository:repo,expectedRunId:expectedRun,confirmRecovery:true},45000);
+      if(!current())return;
+      if(!r||r.state!=='recovered-reference'||r.runId!==expectedRun||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Recovery not verified');
+      crossRun=expectedRun;crossRecovered=true;crossStage=1;
+      crossResults.push({phase:'recover',state:r.state,runId:expectedRun,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      message.textContent='Original signed synthetic observation recovered. Manually read and revalidate before finish. No live agent or restart verified.';
+    }catch{if(current())message.textContent='Recovery blocked, unavailable or invalid. Inspect again before any retry; no automatic cleanup.';}
     finally{crossBusy=false;crossButtons();}
   };
   for(const [i,phase] of crossPhases.entries())$('symphony-cross-'+phase).onclick=async()=>{

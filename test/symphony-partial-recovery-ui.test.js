@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initSymphony,clearSymphonyProbe} from '../worker/public/symphony-view.js';
+
+test('partial recovery UI requires inspected candidate, confirmation and matching response',async()=>{
+ const nodes=new Map();
+ const make=()=>({textContent:'',hidden:false,disabled:false,checked:false,value:'',append(){},replaceChildren(){}});
+ const node=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id);};
+ const old=globalThis.document;
+ globalThis.document={getElementById:node,createElement:make};
+ const n=id=>node('symphony-cross-'+id),id='a'.repeat(32);
+ const flags={synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+ const candidate={state:'incomplete',runId:id,recoveryCandidate:true,...flags};
+ const calls=[];let reply=candidate,repo='owner/repo';
+ const api=async(path,body)=>{calls.push({path,body});return await reply;};
+ try{
+  initSymphony({repository:()=>repo,home:()=> 'owner/repo',isActive:()=>true,api});
+  assert.equal(n('recovery').hidden,true);
+  await n('recover').onclick();assert.equal(calls.length,0);
+  await n('inspect').onclick();
+  assert.equal(n('recovery').hidden,false);assert.match(n('candidate').textContent,new RegExp(id));
+  assert.equal(n('recover').disabled,true);assert.equal(n('read').disabled,true);
+  await n('recover').onclick();assert.equal(calls.length,1);
+  n('confirm').checked=true;n('confirm').onchange();assert.equal(n('recover').disabled,false);
+  reply={state:'recovered-reference',runId:'b'.repeat(32),...flags};
+  await n('recover').onclick();assert.equal(n('read').disabled,true);assert.equal(n('recovery').hidden,true);assert.equal(n('confirm').checked,false);
+  reply=candidate;await n('inspect').onclick();assert.equal(n('confirm').checked,false);
+  n('confirm').checked=true;n('confirm').onchange();
+  let resolve;reply=new Promise(r=>{resolve=r;});
+  const pending=n('recover').onclick();
+  assert.equal(n('inspect').disabled,true);assert.equal(n('recover').disabled,true);
+  await n('recover').onclick();
+  clearSymphonyProbe();resolve({state:'recovered-reference',runId:id,...flags});await pending;
+  assert.equal(n('result').hidden,true);assert.equal(n('read').disabled,true);
+  reply=candidate;await n('inspect').onclick();n('confirm').checked=true;n('confirm').onchange();
+  reply={state:'recovered-reference',runId:id,...flags};await n('recover').onclick();
+  assert.deepEqual(calls.at(-1),{path:'/api/symphony/cross-request-recover',body:{repository:'owner/repo',expectedRunId:id,confirmRecovery:true}});
+  assert.equal(n('read').disabled,false);assert.equal(n('finish').disabled,true);
+  assert.equal(JSON.parse(n('result').textContent).at(-1).phase,'recover');
+  reply={state:'read-reference',runId:id,readBack:true,...flags};await n('read').onclick();assert.equal(n('finish').disabled,false);
+  reply={state:'reference-passed',runId:id,replayRejected:true,cleanup:true,...flags};await n('finish').onclick();
+  assert.match(n('status').textContent,/Recovered synthetic experiment/);
+  reply={...candidate,state:'occupied',phase:'recorded'};await n('inspect').onclick();assert.equal(n('recovery').hidden,true);assert.equal(n('read').disabled,true);
+  repo='other/repo';await n('inspect').onclick();assert.equal(n('recovery').hidden,true);
+ }finally{clearSymphonyProbe();if(old===undefined)delete globalThis.document;else globalThis.document=old;}
+});
