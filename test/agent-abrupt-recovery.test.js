@@ -9,7 +9,7 @@ import {DatabaseSync} from 'node:sqlite';
 const moduleUrl=new URL('../worker/src/agent-cross-request-diagnostic.js',import.meta.url).href;
 const childSource=`
 import {DatabaseSync} from 'node:sqlite';
-import {crossRequestDiagnostic,inspectCrossRequestDiagnostic} from ${JSON.stringify(moduleUrl)};
+import {crossRequestDiagnostic,inspectCrossRequestDiagnostic,recoverPartialDiagnostic} from ${JSON.stringify(moduleUrl)};
 const [path,phase,fault,id]=process.argv.slice(1);
 const db=new DatabaseSync(path);
 const kill=()=>process.kill(process.pid,'SIGKILL');
@@ -26,7 +26,7 @@ const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{
  return r;
 }catch(e){db.exec('ROLLBACK');throw e;}};
 try{
- const result=phase==='inspect'?inspectCrossRequestDiagnostic(sql,tx):await crossRequestDiagnostic(sql,tx,phase,id);
+ const result=phase==='inspect'?inspectCrossRequestDiagnostic(sql,tx):phase==='recover-internal'?await recoverPartialDiagnostic(sql,tx,id):await crossRequestDiagnostic(sql,tx,phase,id);
  if(fault==='after-record'&&result.state==='recorded-reference')kill();
  if(fault==='after-read'&&result.state==='read-reference')kill();
  console.log(JSON.stringify(result));
@@ -97,3 +97,48 @@ test('committed partial initialization is detected and preserved across abrupt p
   assert.deepEqual(snapshot(),before);
  });
 });
+
+test('only final committed initialization boundary permits explicit internal recovery', {skip:process.platform==='win32'},()=>{
+ for(const boundary of [1,2,3,4])fixture((invoke,inspect)=>{
+  invoke('record',undefined,'after-init-'+boundary);
+  const meta=inspect(db=>db.prepare('SELECT * FROM diagnostic_cross_v1_experiment').get());
+  const snapshot=()=>inspect(db=>Object.fromEntries(['experiment','symphony_session','symphony_history','symphony_observation_keys','symphony_observation_receipts'].map(t=>[t,db.prepare('SELECT * FROM diagnostic_cross_v1_'+t+' ORDER BY rowid').all()])));
+  const before=snapshot();
+  assert.equal(invoke('recover-internal').state,'blocked');
+  assert.equal(invoke('recover-internal','bad').state,'blocked');
+  const wrong=(meta.run_id[0]==='0'?'1':'0')+meta.run_id.slice(1);
+  assert.equal(invoke('recover-internal',wrong).state,'blocked');
+  assert.equal(invoke('recover',meta.run_id).state,'blocked');
+  assert.deepEqual(snapshot(),before);
+  if(boundary!==4){
+   assert.equal(invoke('recover-internal',meta.run_id).state,'blocked');
+   assert.deepEqual(snapshot(),before);return;
+  }
+  const recovered=invoke('recover-internal',meta.run_id);
+  assert.equal(recovered.state,'recovered-reference');assert.equal(recovered.runId,meta.run_id);
+  const after=snapshot();
+  assert.deepEqual(after.experiment,before.experiment);
+  assert.deepEqual(after.symphony_observation_keys,before.symphony_observation_keys);
+  assert.deepEqual(after.symphony_history.slice(0,2),before.symphony_history);
+  assert.equal(after.symphony_observation_receipts.length,1);
+  assert.equal(invoke('recover-internal',meta.run_id).state,'blocked');
+  assert.deepEqual(snapshot(),after);
+  assert.equal(invoke('inspect').state,'occupied');
+  assert.equal(invoke('read',meta.run_id).readBack,true);
+  const f=invoke('finish',meta.run_id);assert.equal(f.state,'reference-passed');assert.equal(f.replayRejected,true);
+  assert.equal(invoke('inspect').state,'empty');
+ });
+});
+
+test('tampered original signature cannot recover a partially initialized experiment', {skip:process.platform==='win32'},()=>fixture((invoke,inspect)=>{
+ invoke('record',undefined,'after-init-4');
+ const meta=inspect(db=>db.prepare('SELECT * FROM diagnostic_cross_v1_experiment').get());
+ const packet=JSON.parse(Buffer.from(meta.wire,'hex').toString('utf8'));
+ packet.signature=(packet.signature[0]==='0'?'1':'0')+packet.signature.slice(1);
+ const wire=Buffer.from(JSON.stringify(packet)).toString('hex');
+ inspect(db=>db.prepare('UPDATE diagnostic_cross_v1_experiment SET wire=?').run(wire));
+ const snapshot=()=>inspect(db=>Object.fromEntries(['experiment','symphony_session','symphony_history','symphony_observation_keys','symphony_observation_receipts'].map(t=>[t,db.prepare('SELECT * FROM diagnostic_cross_v1_'+t+' ORDER BY rowid').all()])));
+ const before=snapshot();
+ assert.equal(invoke('recover-internal',meta.run_id).state,'blocked');
+ assert.deepEqual(snapshot(),before);
+}));
