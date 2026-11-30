@@ -414,3 +414,18 @@ test('out-of-range continuation does not read arbitrary PRs',async()=>{
  const c=client(merged);
  assert.equal((await readResearchPlan(c,repository,{offset:24,expectedSha:sha})).state,'invalid-page');
 });
+
+test('browser accumulation retains first-page merges and recomputes cross-page dependencies',async()=>{
+ const {accumulateEvidence}=await import('../worker/public/research-evidence-pages.js');
+ const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:40},(_,i)=>({id:String(i),label:'Work',pr:i+1,dependsOn:i===0?['39']:[]}))}]};
+ const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6))}:api(path);
+ const first=accumulateEvidence(null,await readResearchPlan(c,repository,{readLimit:36}));
+ assert.equal(first.groups[0].items[0].dependencyState,'waiting');
+ const page=await readResearchPlan(c,repository,{readLimit:36,offset:36,expectedSha:sha});
+ const all=accumulateEvidence(first,page);
+ assert.equal(all.groups[0].items[0].state,'merged');assert.equal(all.groups[0].items[39].state,'merged');
+ assert.equal(all.groups[0].items[0].dependencyState,'merge-prerequisites-met');
+ assert.deepEqual(all.evidenceCoverage,{total:40,attempted:40,limited:false});
+ for(const patch of [{sha:'b'.repeat(40)},{repository:'other/repo'},{branch:'other'},{evidencePage:{...page.evidencePage,offset:0}},{evidencePage:{...page.evidencePage,entries:page.evidencePage.entries.slice(1)}}])assert.throws(()=>accumulateEvidence(first,{...page,...patch}));
+ assert.throws(()=>accumulateEvidence(all,page));
+});
