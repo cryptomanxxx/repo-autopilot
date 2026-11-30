@@ -1721,3 +1721,39 @@ test('controlled partial setup endpoint requires owner confirmation and shared d
  const response=await send(body);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.deepEqual(await response.json(),result);assert.equal(calls,1);
  assert.equal(store.acquireLock('symphony-cross-request-diagnostic','test-lock',60000),true);store.releaseLock('symphony-cross-request-diagnostic','test-lock');
 });
+
+test('integration diagnostic requires owner confirmation and releases its lease on success and failure',async()=>{
+ const {env,store}=environment(),auth=await session(env,github({calls:[]}));
+ const path='/api/symphony/integration-diagnostic',body={repository:'owner/repo',confirmSyntheticIntegration:true},lock='symphony-integration-diagnostic';
+ const result={state:'reference-passed',synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:{reservationExcluded:true,signedIngestion:true,receiptProjection:true,replayRejected:true,revocationDowngrade:true,cleanup:true}};
+ let calls=0;
+ store.observationIntegrationDiagnostic=async()=>{calls++;return result;};
+ const fetchImpl=async()=>{throw Error('unexpected network');};
+ const send=(b=body,headers={},a=auth)=>handle(post(path,a,b,headers),env,{fetchImpl});
+ for(const b of [{repository:'owner/repo'},{...body,repository:'other/repo'},{...body,confirmSyntheticIntegration:false},{...body,confirmSyntheticIntegration:'true'},{...body,agentId:'injected'}])assert.equal((await send(b)).status,400);
+ assert.equal((await send(body,{'X-CSRF-Token':'wrong'})).status,403);
+ assert.equal((await send(body,{Origin:'https://other.example'})).status,403);
+ assert.equal((await send(body,{}, {cookie:'',csrf:auth.csrf})).status,401);
+ const original=store.getSession.bind(store);
+ store.getSession=hash=>{const s=original(hash);return s?{...s,login:'other'}:s;};
+ assert.equal((await send()).status,403);
+ store.getSession=original;
+ assert.equal(calls,0);
+ assert.equal(store.acquireLock(lock,'other-holder',60000),true);
+ assert.equal((await send()).status,429);assert.equal(calls,0);
+ store.releaseLock(lock,'other-holder');
+ let complete;
+ store.observationIntegrationDiagnostic=async()=>{calls++;return new Promise(resolve=>{complete=resolve;});};
+ const pending=send();
+ // Wait for the first handler to enter its diagnostic RPC before testing exclusion.
+ for(let i=0;i<100&&!complete;i++)await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(typeof complete,'function');
+ assert.equal((await send()).status,429);assert.equal(calls,1);
+ complete(result);
+ const response=await pending;
+ assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.deepEqual(await response.json(),result);
+ store.observationIntegrationDiagnostic=async()=>{throw Error('synthetic RPC fault');};
+ assert.equal((await send()).status,500);
+ assert.equal(store.acquireLock(lock,'after-failure',60000),true);
+ store.releaseLock(lock,'after-failure');
+});
