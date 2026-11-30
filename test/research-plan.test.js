@@ -361,15 +361,35 @@ test('replaying latest highlights preserves existing network viewport, zoom, pan
  }finally{resetResearchPlanView(container);if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
 
-test('actual repository manifest is valid and fits the home evidence read budget',async()=>{
+test('actual repository manifest is valid and fully traversable within bounded evidence pages',async()=>{
+ const {accumulateEvidence}=await import('../worker/public/research-evidence-pages.js');
  const body=JSON.parse(readFileSync(new URL('../research-plan.json',import.meta.url),'utf8'));
  const groups=validateResearchManifest(body),numbers=new Set(groups.flatMap(g=>g.items.flatMap(i=>[i.pr,...i.progressPrs])).filter(n=>n!==null));
- assert.ok(numbers.size<=HOME_PLAN_READ_LIMIT,'Plan exceeds home evidence read budget: implement paginated evidence before adding references');
- const c=client(merged,body),original=c.api,reads=[];
- c.api=async path=>{if(path.startsWith('pulls/')){const n=Number(path.slice(6));reads.push(n);return {...merged,number:n};}return original(path);};
- const result=await readResearchPlan(c,repository,{readLimit:HOME_PLAN_READ_LIMIT});
- assert.equal(result.state,'loaded');assert.deepEqual(new Set(reads),numbers);assert.equal(reads.length,numbers.size);
- assert.deepEqual(result.evidenceCoverage,{total:numbers.size,attempted:numbers.size,limited:false});
+ assert.ok(numbers.size<=MAX_MANIFEST_PR_REFERENCES);
+ for(const readLimit of [HOME_PLAN_READ_LIMIT,DEFAULT_PLAN_READ_LIMIT]){
+  const c=client(merged,body),original=c.api,reads=[];
+  c.api=async path=>{if(path.startsWith('pulls/')){const n=Number(path.slice(6));reads.push(n);return {...merged,number:n};}return original(path);};
+  let result=null,offset=0,pages=0;
+  do{
+   const before=reads.length;
+   const page=await readResearchPlan(c,repository,{readLimit,offset,expectedSha:offset?sha:null});
+   assert.equal(page.state,'loaded');
+   assert.ok(reads.length-before<=readLimit,'per-request evidence budget exceeded');
+   assert.equal(page.evidencePage.entries.length,reads.length-before);
+   result=accumulateEvidence(result,page);
+   offset=result.evidencePage.nextOffset;
+   assert.ok(++pages<=Math.max(1,Math.ceil(numbers.size/readLimit)),'pagination failed to terminate');
+  }while(offset!==null);
+  assert.deepEqual(new Set(reads),numbers);assert.equal(reads.length,numbers.size);
+  assert.deepEqual(result.evidenceCoverage,{total:numbers.size,attempted:numbers.size,limited:false});
+  assert.equal(result.evidencePage.entries.length,numbers.size);
+  for(const g of result.groups)for(const i of g.items){
+   if(i.pr!==null)assert.equal(i.state,'merged');
+   else if(i.progressPrs.length)assert.equal(i.state,'partial');
+   else assert.equal(i.state,'unmapped');
+   assert.deepEqual(i.progressEvidence,i.progressPrs.map(pr=>({pr,state:'merged'})));
+  }
+ }
 });
 test('larger valid manifests keep all references while bounded reads leave unsampled evidence unverified',async()=>{
  const body={version:1,groups:[{title:'Track',source:'a.md',items:Array.from({length:30},(_,i)=>({id:String(i),label:'Work',pr:i+1,progressPrs:[101+i]}))}]};
