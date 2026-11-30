@@ -1,3 +1,4 @@
+import {previewRotation} from './ars-rotation.js';
 import {ARS_ROLES} from './ars-roles.js';
 import {ARS_ALLOCATION_DEFAULTS,previewAllocation} from './ars-allocation.js';
 const $=id=>document.getElementById(id);
@@ -18,7 +19,9 @@ export function renderAllocation(){
   $('ars-slots-'+role.id).textContent=row?String(row.slots)+' illustrative slots':'—';
   $('ars-percent-'+role.id).textContent=Number.isFinite(weights[role.id])?weights[role.id]+'%':'—';
  }
- $('ars-allocation-status').textContent=preview.state==='blocked'?'Invalid allocation — preview blocked.':preview.rotationRequired?'Some positive-weight roles receive zero simultaneous slots; rotation is required but not implemented.':'Valid illustrative allocation. No live execution.';
+ $('ars-allocation-status').textContent=preview.state==='blocked'?'Invalid allocation — preview blocked.':preview.rotationRequired?'Some positive-weight roles receive zero simultaneous slots; see the 100-round rotation preview below.':'Valid illustrative allocation. No live execution.';
+ const rotation=previewRotation(weights,pool);
+ $('ars-allocation-rotation').textContent=rotation.state==='blocked'?'Rotation preview blocked.':'100 equal-duration hypothetical rounds: '+ARS_ROLES.map(role=>role.label+' '+rotation.roles.find(r=>r.id===role.id).total).join(' · ')+' slot-turns in total by role. No live scheduling.';
  return preview;
 }
 export function resetAllocation(){
