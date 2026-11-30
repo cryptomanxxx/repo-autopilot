@@ -14,7 +14,11 @@ export async function crossRequestDiagnostic(sql,tx,phase,expectedRunId){
 export async function recoverPartialDiagnostic(sql,tx,expectedRunId){
  return runDiagnostic(sql,tx,'recover',expectedRunId,true);
 }
-async function runDiagnostic(sql,tx,phase,expectedRunId,allowRecovery){
+// Separate controlled setup; never accepts a caller-selected packet or identity.
+export async function preparePartialDiagnostic(sql,tx){
+ return runDiagnostic(sql,tx,'record',undefined,false,true);
+}
+async function runDiagnostic(sql,tx,phase,expectedRunId,allowRecovery,prepareOnly=false){
  const result=base();
  if(phase==='record'?expectedRunId!==undefined:!(['read','finish'].includes(phase)||allowRecovery&&phase==='recover')||typeof expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(expectedRunId))return result;
  const exists=t=>sql.exec('SELECT name FROM sqlite_master WHERE name=?',t).toArray().length===1;
@@ -41,6 +45,8 @@ async function runDiagnostic(sql,tx,phase,expectedRunId,allowRecovery){
    const s=j.start({repository:o.repository,sessionId:runId,planSha:o.planSha,milestoneIds:[o.milestoneId],durationMinutes:15,maxAgents:1,now:1000});
    j.advance({type:'reserve',repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,revision:0,agentId:o.agentId,milestoneId:o.milestoneId},2000);
    receiver.register(o.agentId,spki,90000);
+   // Deliberately stop at the recoverable committed boundary, not a process crash.
+   if(prepareOnly)return {...result,state:'partial-prepared',runId};
    if((await receiveObservationReference(wire,receiver)).state!=='recorded-reference')return result;
    return {...result,state:'recorded-reference',runId};
   }
