@@ -1,3 +1,4 @@
+import {storageDiagnostic} from './agent-storage-diagnostic.js';
 import {readSymphonyReference} from './symphony-journal-bridge.js';
 import {CloudScheduler} from './cloud-scheduler.js';
 import {cloudStatus} from './cloud-status.js';
@@ -18,6 +19,7 @@ export class ChatStore extends DurableObject {
   }
   async alarm() {this.logic.purgeSessions();await this.scheduleSessionPurge();}
   readSymphonyReference(){return readSymphonyReference(this.ctx.storage.sql);}
+  observationStorageDiagnostic(){return storageDiagnostic(this.ctx.storage.sql,fn=>this.ctx.storage.transactionSync(fn));}
   getSession(hash) {return this.logic.getSession(hash);}
   deleteSession(hash) {return this.logic.deleteSession(hash);}
   takeSessionGithub(hash) {return this.logic.takeSessionGithub(hash);}
