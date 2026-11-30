@@ -225,3 +225,48 @@ Three explicit owner-only home-repository POST phases (record/read/finish), one 
 ## RA-GRAPH-06D8 — Cross-request diagnostic interface
 
 Add three manual ordered phase buttons in Symphony, one request per click, home repository only, duplicate suppression, strict phase-specific synthetic result validation and matching run IDs across all three responses. Retain sanitized phase evidence in the current view; discard late responses on tab/repository/logout clear. Block further phases on invalid, blocked or mismatched result. No automatic retry or cleanup; interrupted runs may leave isolated storage requiring separate inspection. Complete phases in the same view without reload; no durable browser workflow recovery yet. Run ID comparison is client-side evidence correlation, not server-side phase authorization. No new resource, endpoint or AI execution. UI regression added; local tests not run. PR #194 merged; manifest unchanged at cap. Production experiment 3 pending.
+
+## RA-GRAPH-06D9 — Production cross-request experiment 3 (operator observation)
+
+- Date: 2026-11-30; operator screenshots `Screenshot_20261130-153801.png`, `Screenshot_20261130-153812(1).png`, `Screenshot_20261130-153829.png`, local display time 15:38 (Europe/Stockholm context). No server timestamps or deployed revision are visible.
+- Environment: operator-reported published Repo Autopilot Cloudflare Worker, Research → Symphony → Cross-request persistence diagnostic. Three manually initiated phases after PR #195 merged. PR #194 supplies backend and #195 supplies UI. Associated merged source revision `e0ad5fe16c19d71d5816e2e28864b2357399d819`; exact deployment revision not independently established by the screenshots.
+- Evidence: transcription of the cumulative operator screenshot, not independently captured HTTP traffic or signed audit receipt. Earlier screenshots separately show completion of phase 1 and phase 2. Final UI message: “3/3 phases passed — cross-request synthetic persistence observed; live agents and actual Durable Object restart not verified.”
+
+```json
+[
+  {
+    "phase": "record",
+    "state": "recorded-reference",
+    "runId": "7509df78ec693dddf7774e1030342b1f",
+    "synthetic": true,
+    "liveVerified": false,
+    "dispatchAuthorized": false,
+    "journalWriteAuthorized": false
+  },
+  {
+    "phase": "read",
+    "state": "read-reference",
+    "runId": "7509df78ec693dddf7774e1030342b1f",
+    "synthetic": true,
+    "liveVerified": false,
+    "dispatchAuthorized": false,
+    "journalWriteAuthorized": false,
+    "readBack": true
+  },
+  {
+    "phase": "finish",
+    "state": "reference-passed",
+    "runId": "7509df78ec693dddf7774e1030342b1f",
+    "synthetic": true,
+    "liveVerified": false,
+    "dispatchAuthorized": false,
+    "journalWriteAuthorized": false,
+    "replayRejected": true,
+    "cleanup": true
+  }
+]
+```
+
+All three phases reported passed with identical run ID. Evidence supports preservation of a signed synthetic observation and corresponding journal state across separate authenticated requests, readback, rejection of replay and reported transactional cleanup. Combined experiments 1–3 reported 11/11 checks or phases passed (3 crypto checks, 5 storage checks, 3 cross-request phases); this is not a statistical reliability estimate or proof of independent checks. No independent cleanup inspection, process restart, elapsed persistence interval, monotonic clock, production journal integration, remote agent identity, actual AI execution, quota or monetary cost verification. No live dispatch or journal-write authority granted. No additional experiment executed while preparing this archive.
+
+Next: design bounded restart/recovery qualification with explicit run binding at the server, safe inspection and recovery of interrupted diagnostic runs, and evidence distinguishing separate requests from a new Durable Object instance. No forced restart of the existing production object without explicit approval. RA-GRAPH-06 remains incomplete; RA-GRAPH-07 remains dependent. Manifest unchanged at eight-reference cap; preserve historical references.
