@@ -43,8 +43,11 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false;
+let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[];
+const crossPhases=['record','read','finish'];
+function crossButtons(){for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage; }
 export function clearSymphonyProbe(){
+  crossRun=null;crossStage=0;crossResults=[];crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
   $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
@@ -110,6 +113,29 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       resultNode.textContent=JSON.stringify(safe,null,2);resultNode.hidden=false;
     }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Cleanup not confirmed; inspect diagnostic storage before retrying.';}
     finally{storageBusy=false;button.disabled=false;}
+  };
+  for(const [i,phase] of crossPhases.entries())$('symphony-cross-'+phase).onclick=async()=>{
+    if(crossBusy||crossStage!==i||!isProbeActive()||!api)return;
+    const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
+    if(!repo||repo!==home()){message.textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,expectedRun=crossRun;
+    const current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    crossBusy=true;crossButtons();message.textContent='Running phase '+(i+1)+' of 3…';
+    try{
+      const r=await api('/api/symphony/cross-request-diagnostic',{repository:repo,phase},45000);
+      if(!current())return;
+      if(!r||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid diagnostic result');
+      if(r.state==='blocked')throw Error('Blocked diagnostic');
+      const states=['recorded-reference','read-reference','reference-passed'];
+      if(r.state!==states[i]||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||(i>0&&r.runId!==expectedRun)||(i===1&&r.readBack!==true)||(i===2&&(r.replayRejected!==true||r.cleanup!==true)))throw Error('Invalid phase result');
+      const safe={phase,state:r.state,runId:r.runId,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+      if(i===1)safe.readBack=true;
+      if(i===2){safe.replayRejected=true;safe.cleanup=true;}
+      crossRun=r.runId;crossResults.push(safe);crossStage=i+1;
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      message.textContent=i===2?'3/3 phases passed — cross-request synthetic persistence observed; live agents and actual Durable Object restart not verified.':'Phase '+(i+1)+' passed. Continue manually; isolated diagnostic data remains stored.';
+    }catch{if(current()){crossStage=3;message.textContent='Phase blocked, unavailable or invalid. Stop: diagnostic storage may remain. Inspect before retrying.';}}
+    finally{crossBusy=false;crossButtons();}
   };
   $('symphony-duration').onchange=refreshSessionPreview;
   $('symphony-agents').onchange=refreshSessionPreview;
