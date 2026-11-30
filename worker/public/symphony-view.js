@@ -43,7 +43,12 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false,crossCandidate=null,crossEmptyRepo=null,crossPreparedRun=null;
+let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,integrationBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false,crossCandidate=null,crossEmptyRepo=null,crossPreparedRun=null;
+const integrationChecks=['reservationExcluded','signedIngestion','receiptProjection','replayRejected','revocationDowngrade','cleanup'];
+function integrationButtons(){
+  $('symphony-integration-confirm').disabled=integrationBusy;
+  $('symphony-integration-run').disabled=integrationBusy||!$('symphony-integration-confirm').checked;
+}
 const crossPhases=['record','read','finish'];
 // Optional for rolling deployment compatibility; missing markers never establish continuity.
 function instanceEvidence(r){
@@ -82,6 +87,7 @@ function crossButtons(){
 function crossClearSetup(){crossEmptyRepo=null;$('symphony-cross-setup-confirm').checked=false;}
 function crossClearCandidate(){crossCandidate=null;$('symphony-cross-confirm').checked=false;}
 export function clearSymphonyProbe(){
+  $('symphony-integration-confirm').checked=false;integrationButtons();$('symphony-integration-status').textContent='';$('symphony-integration-result').textContent='';$('symphony-integration-result').hidden=true;
   crossRun=null;crossStage=0;crossResults=[];renderCrossInstances();crossRecovered=false;crossPreparedRun=null;crossClearSetup();crossClearCandidate();crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
   $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
@@ -148,6 +154,25 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       resultNode.textContent=JSON.stringify(safe,null,2);resultNode.hidden=false;
     }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Cleanup not confirmed; inspect diagnostic storage before retrying.';}
     finally{storageBusy=false;button.disabled=false;}
+  };
+  $('symphony-integration-confirm').onchange=integrationButtons;
+  $('symphony-integration-run').onclick=async()=>{
+    const confirm=$('symphony-integration-confirm'),message=$('symphony-integration-status'),result=$('symphony-integration-result');
+    if(integrationBusy||!confirm.checked||!isProbeActive()||!api)return;
+    const repo=selected();
+    if(!repo||repo!==home()){confirm.checked=false;integrationButtons();message.textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    integrationBusy=true;confirm.checked=false;integrationButtons();result.hidden=true;result.textContent='';message.textContent='Running isolated synthetic observation integration diagnostic…';
+    try{
+      const r=await api('/api/symphony/integration-diagnostic',{repository:repo,confirmSyntheticIntegration:true},45000);
+      if(!current())return;
+      if(!r||!['reference-passed','blocked'].includes(r.state)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false||!integrationChecks.every(k=>typeof r.checks?.[k]==='boolean')||(r.state==='reference-passed')!==integrationChecks.every(k=>r.checks[k]))throw Error('Invalid diagnostic result');
+      const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:Object.fromEntries(integrationChecks.map(k=>[k,r.checks[k]]))};
+      const count=integrationChecks.filter(k=>safe.checks[k]).length;
+      message.textContent=count+'/6 synthetic integration checks passed — '+(r.state==='reference-passed'?'live agents and production journal not verified.':'diagnostic blocked; inspect checks.')+(!safe.checks.cleanup?' Cleanup not confirmed; stop and investigate the integration namespace before retrying.':'');
+      result.textContent=JSON.stringify(safe,null,2);result.hidden=false;
+    }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Cleanup not confirmed; stop and investigate the integration namespace before retrying.';}
+    finally{integrationBusy=false;integrationButtons();}
   };
   $('symphony-cross-inspect').onclick=async()=>{
     if(crossBusy||!isProbeActive()||!api)return;
