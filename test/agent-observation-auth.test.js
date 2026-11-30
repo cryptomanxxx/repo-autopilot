@@ -38,3 +38,19 @@ test('replay after journal revision advance and terminal observation is blocked'
  const terminal={...f.session,agents:[{...f.session.agents[0],status:'completed'}]};
  assert.equal((await verifyAgentObservation({...f,session:terminal})).state,'blocked');
 });
+
+test('mutation during asynchronous signature verification cannot change the authenticated event',async()=>{
+ const f=await fixture();
+ const pending=verifyAgentObservation(f);
+ f.observation.status='completed';f.observation.pr=999;f.observation.observedAt=2999;
+ const result=await pending;
+ assert.equal(result.state,'signature-verified-reference');
+ assert.equal(result.event.status,'running');assert.equal(result.event.pr,42);assert.equal(result.reportedAt,2500);
+});
+test('observation accessors and unexpected nonenumerable fields fail closed',async()=>{
+ const f=await fixture();let reads=0;
+ const observation={...f.observation};Object.defineProperty(observation,'pr',{get(){reads++;return 42;},enumerable:true});
+ assert.equal((await verifyAgentObservation({...f,observation})).state,'blocked');assert.equal(reads,0);
+ const extra={...f.observation};Object.defineProperty(extra,'extra',{value:true});
+ assert.equal((await verifyAgentObservation({...f,observation:extra})).state,'blocked');
+});
