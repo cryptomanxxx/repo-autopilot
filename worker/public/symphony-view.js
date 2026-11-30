@@ -43,8 +43,9 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false,runtimeBusy=false;
+let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false;
 export function clearSymphonyProbe(){
+  $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
 }
@@ -90,6 +91,25 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       resultNode.textContent=JSON.stringify(safe,null,2);resultNode.hidden=false;
     }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Retry manually.';}
     finally{runtimeBusy=false;button.disabled=false;}
+  };
+  $('symphony-storage-run').onclick=async()=>{
+    if(storageBusy||!isProbeActive()||!api)return;
+    const repo=selected();
+    if(!repo||repo!==home()){$('symphony-storage-status').textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,button=$('symphony-storage-run'),resultNode=$('symphony-storage-result'),message=$('symphony-storage-status');
+    const current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    storageBusy=true;button.disabled=true;resultNode.hidden=true;resultNode.textContent='';message.textContent='Running isolated synthetic SQLite diagnostic…';
+    try{
+      const r=await api('/api/symphony/storage-diagnostic',{repository:repo},45000);
+      if(!current())return;
+      const names=['recorded','readBack','replayRejected','rollback','cleanup'];
+      if(!r||!['reference-passed','blocked'].includes(r.state)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false||!names.every(k=>typeof r.checks?.[k]==='boolean')||(r.state==='reference-passed')!==names.every(k=>r.checks[k]))throw Error('Invalid diagnostic result');
+      const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false,checks:Object.fromEntries(names.map(k=>[k,r.checks[k]]))};
+      const count=names.filter(k=>safe.checks[k]).length;
+      message.textContent=count+'/5 synthetic storage checks passed — '+(r.state==='reference-passed'?'live agents and production journal not verified.':'diagnostic blocked; inspect checks.')+(!safe.checks.cleanup?' Cleanup not confirmed; do not retry until diagnostic storage is inspected.':'');
+      resultNode.textContent=JSON.stringify(safe,null,2);resultNode.hidden=false;
+    }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Cleanup not confirmed; inspect diagnostic storage before retrying.';}
+    finally{storageBusy=false;button.disabled=false;}
   };
   $('symphony-duration').onchange=refreshSessionPreview;
   $('symphony-agents').onchange=refreshSessionPreview;
