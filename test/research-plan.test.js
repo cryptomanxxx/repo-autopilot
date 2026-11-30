@@ -527,7 +527,7 @@ test('refresh preserves previous graph baseline until accumulated result is comm
  const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6))}:api(path);
  const snapshot=await readResearchPlan(c,repository);
  const item=snapshot.groups[0].items[0];assert.equal(item.state,'partial');assert.equal(item.progressEvidence.length,17);
- assert.equal(snapshot.groups[0].items[1].dependencyState,'waiting');
+ assert.equal(snapshot.groups[1].items[0].dependencyState,'waiting');
  assert.equal(filterResearchGroups(snapshot.groups,{query:'PR #101'})[0].items[0].id,'one');
  const original=globalThis.document;globalThis.document={createElement:fakeNode};
  try{
