@@ -60,9 +60,11 @@ export function assessResearchDependencies(groups){
  }
  return groups.map(g=>({...g,items:g.items.map(i=>({...i,...assess(i.id)}))}));
 }
-export async function readResearchPlan(client,repository,{readLimit=DEFAULT_PLAN_READ_LIMIT}={}){
+export async function readResearchPlan(client,repository,{readLimit=DEFAULT_PLAN_READ_LIMIT,offset=0,expectedSha=null}={}){
  if(!Number.isSafeInteger(readLimit)||readLimit<1||readLimit>HOME_PLAN_READ_LIMIT)throw new Error('Invalid evidence read budget');
+ if(!Number.isSafeInteger(offset)||offset<0||offset>=MAX_MANIFEST_PR_REFERENCES||offset%readLimit!==0||offset>0&&expectedSha===null||expectedSha!==null&&!/^[a-f0-9]{40}$/.test(expectedSha))throw new Error('Invalid evidence page');
  const {branch,sha}=await client.head();
+ if(expectedSha!==null&&sha!==expectedSha)return {repository,branch,sha,state:'revision-changed',groups:[]};
  let file;
  try{file=await client.api('contents/'+PLAN_PATH+'?ref='+encodeURIComponent(sha));}
  catch(e){if(e?.status===404)return {repository,branch,sha,state:'missing',groups:[]};throw e;}
@@ -76,7 +78,8 @@ export async function readResearchPlan(client,repository,{readLimit=DEFAULT_PLAN
  const items=groups.flatMap(g=>g.items);
  // Completion mappings take priority; preserve every reference in the manifest.
  const numbers=[...new Set([...items.map(i=>i.pr),...items.flatMap(i=>i.progressPrs)].filter(n=>n!==null))];
- const selected=numbers.slice(0,readLimit);
+ if(offset>0&&offset>=numbers.length)return {repository,branch,sha,state:'invalid-page',groups:[]};
+ const selected=numbers.slice(offset,offset+readLimit);
  const evidence=new Map();
  // Bounded exact PR reads, independent of dashboard sample; no title-based inference.
  for(let offset=0;offset<selected.length;offset+=4)await Promise.all(selected.slice(offset,offset+4).map(async n=>{
@@ -86,7 +89,7 @@ export async function readResearchPlan(client,repository,{readLimit=DEFAULT_PLAN
    evidence.set(n,scoped&&p.merged===true&&p.state==='closed'&&typeof p.merged_at==='string'&&Number.isFinite(Date.parse(p.merged_at))?'merged':scoped&&p.state==='open'?'open':'unverified');
   }catch(e){if(e?.status===401)throw e;evidence.set(n,'unverified');}
  }));
- return {repository,branch,sha,state:'loaded',evidenceCoverage:{total:numbers.length,attempted:selected.length,limited:selected.length<numbers.length},groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,progressEvidence:i.progressPrs.map(pr=>({pr,state:evidence.get(pr)||'unverified'})),state:i.pr!==null?evidence.get(i.pr)||'unverified':i.progressPrs.some(n=>['open','merged'].includes(evidence.get(n)))?'partial':i.progressPrs.length?'unverified':'unmapped'}))})))};
+ return {repository,branch,sha,state:'loaded',evidencePage:{offset,readLimit,nextOffset:offset+selected.length<numbers.length?offset+selected.length:null,entries:selected.map(pr=>({pr,state:evidence.get(pr)||'unverified'}))},evidenceCoverage:{total:numbers.length,attempted:selected.length,limited:selected.length<numbers.length},groups:assessResearchDependencies(groups.map(g=>({...g,items:g.items.map(i=>({...i,progressEvidence:i.progressPrs.map(pr=>({pr,state:evidence.get(pr)||'unverified'})),state:i.pr!==null?evidence.get(i.pr)||'unverified':i.progressPrs.some(n=>['open','merged'].includes(evidence.get(n)))?'partial':i.progressPrs.length?'unverified':'unmapped'}))})))};
 }
 
 // PR authors explicitly declare a milestone on its own line. This is a provisional
