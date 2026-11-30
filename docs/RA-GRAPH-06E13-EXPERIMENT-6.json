@@ -1,0 +1,95 @@
+{
+  "date": "2026-11-30",
+  "source": "Transcribed operator screenshots; not raw HTTP capture or independent database inspection",
+  "associatedMainRevision": "577be00b8dc0ed626a46b2ae336f84588d4648ff",
+  "deployedRevisionIndependentlyVerified": false,
+  "experiment": {
+    "number": 6,
+    "localDisplayTime": "19:21–19:28 Europe/Stockholm",
+    "method": "Intentional partial setup at fourth committed initialization boundary; manual recovery in same browser view",
+    "actualProcessRestartVerified": false,
+    "clientReloadVerified": false,
+    "results": [
+      {
+        "phase": "inspect",
+        "state": "empty",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false
+      },
+      {
+        "phase": "prepare",
+        "state": "partial-prepared",
+        "runId": "ca03a5cc3fc3684b32a2a78940bdd557",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false
+      },
+      {
+        "phase": "inspect",
+        "state": "incomplete",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "runId": "ca03a5cc3fc3684b32a2a78940bdd557",
+        "recoveryCandidate": true
+      },
+      {
+        "phase": "recover",
+        "state": "recovered-reference",
+        "runId": "ca03a5cc3fc3684b32a2a78940bdd557",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false
+      },
+      {
+        "phase": "read",
+        "state": "read-reference",
+        "runId": "ca03a5cc3fc3684b32a2a78940bdd557",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "readBack": true
+      },
+      {
+        "phase": "finish",
+        "state": "reference-passed",
+        "runId": "ca03a5cc3fc3684b32a2a78940bdd557",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false,
+        "replayRejected": true,
+        "cleanup": true
+      },
+      {
+        "phase": "inspect",
+        "state": "empty",
+        "synthetic": true,
+        "liveVerified": false,
+        "dispatchAuthorized": false,
+        "journalWriteAuthorized": false
+      }
+    ],
+    "displayTimes": [
+      "19:21",
+      "19:22",
+      "19:23",
+      "19:24",
+      "19:25",
+      "19:26",
+      "19:28"
+    ],
+    "limitations": [
+      "One observed synthetic run; no live agent or production journal authorization.",
+      "Original signed packet, raw database snapshots and HTTP responses were not independently captured.",
+      "No abrupt production process termination, actual Durable Object restart or instance identity verified.",
+      "Earlier incomplete boundaries without original public binding remain blocked."
+    ]
+  }
+}
