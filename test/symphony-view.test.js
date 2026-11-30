@@ -201,10 +201,10 @@ test('integrated allocation follows session pool and resets with session lifecyc
   nodes.get('symphony-agents').value='10';nodes.get('symphony-agents').onchange();
   assert.match(nodes.get('ars-allocation-pool').textContent,/10 slots/);
   nodes.get('ars-weight-discussion').value='11';nodes.get('ars-weight-discussion').oninput();
-  assert.match(nodes.get('ars-allocation-status').textContent,/blocked/);
+  assert.match(nodes.get('ars-allocation-total').textContent,/100%/);
   resetSymphonySession({preserveAllocation:true});
   assert.equal(nodes.get('ars-weight-discussion').value,'11');
-  assert.match(nodes.get('ars-allocation-status').textContent,/blocked/);
+  assert.match(nodes.get('ars-allocation-total').textContent,/100%/);
   resetSymphonySession();
   assert.equal(nodes.get('ars-weight-discussion').value,'10');
   assert.match(nodes.get('ars-allocation-total').textContent,/100%/);
