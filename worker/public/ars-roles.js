@@ -2,7 +2,7 @@
 // A matching role is not authentication, execution permission or merge authority.
 const role=(id,label,weight,outputs)=>Object.freeze({id,label,weight,outputs:Object.freeze(outputs)});
 export const ARS_ROLES=Object.freeze([
- role('discussion','Discussion Agents',10,['forum-proposal']),
+ role('discussion','Scientific Agents',10,['forum-proposal']),
  role('planning','Planning Agents',25,['plan-proposal']),
  role('implementation','Implementation Agents',25,['implementation-proposal']),
  role('evaluation','Evaluation Agents',25,['evaluation-report','plan-feedback']),
