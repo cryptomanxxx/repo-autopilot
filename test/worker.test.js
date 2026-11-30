@@ -1651,3 +1651,20 @@ test('Symphony probe counts unbound and pinned required contexts accurately',asy
  assert.deepEqual(r.requiredChecks,[{context:'CI',appId:null,matchingChecks:2,matchingSuccessfulChecks:1},{context:'test',appId:123,matchingChecks:1,matchingSuccessfulChecks:1}]);
  assert.equal(r.branchProtectionComplete,false);assert.equal(r.effectiveRulesVerified,false);assert.equal(r.mergeAuthorized,false);
 });
+
+ test('Symphony reference bridge reads existing slot only, never creates journal tables',async()=>{
+ const {readSymphonyReference,journalActivity}=await import('../worker/src/symphony-journal-bridge.js');
+ const sql=sqlite();assert.equal(readSymphonyReference(sql),null);
+ assert.equal(sql.exec("SELECT name FROM sqlite_master WHERE name='symphony_session'").toArray().length,0);
+ const {SymphonyJournal}=await import('../worker/src/symphony-journal.js');
+ const j=new SymphonyJournal(sql,fn=>fn()),plan={repository:'owner/repo',sha:'a'.repeat(40),state:'loaded',groups:[{items:[{id:'one'}]}]};
+ const s=j.start({repository:plan.repository,planSha:plan.sha,sessionId:'session-1',milestoneIds:['one'],durationMinutes:15,maxAgents:1,now:1000});
+ j.advance({type:'reserve',repository:s.repository,sessionId:s.sessionId,planSha:s.planSha,revision:0,agentId:'agent-1',milestoneId:'one'},2000);
+ const snapshot=readSymphonyReference(sql),result=journalActivity(plan,snapshot,3000);
+ assert.equal(result.state,'reference');assert.equal(result.activities[0].status,'reserved');assert.equal(result.liveVerified,false);assert.equal(result.dispatchAuthorized,false);
+ assert.equal(journalActivity(plan,{...snapshot,stopRequested:true},3000).activities[0].status,'unconfirmed');
+ assert.equal(journalActivity(plan,snapshot,63001).activities[0].status,'unconfirmed');
+ for(const patch of [{planSha:'b'.repeat(40)},{repository:'other/repo'},{updatedAt:4000},{agents:[...snapshot.agents,...snapshot.agents]}])assert.equal(journalActivity(plan,{...snapshot,...patch},3000).state,'unavailable');
+ assert.equal(journalActivity(plan,null,3000).state,'no-reference-session');
+ assert.deepEqual(readSymphonyReference(sql),snapshot);
+ });
