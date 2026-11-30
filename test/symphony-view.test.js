@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {symphonyMetrics,initSymphony,clearSymphony,symphonySessionPreview,symphonyMergePolicyPreview,resetSymphonySession,clearSymphonyProbe} from '../worker/public/symphony-view.js';
+import {ARS_ROLES} from '../worker/public/ars-roles.js';
 import {readFileSync} from 'node:fs';
 test('unconnected and unavailable metrics remain unknown',()=>{for(const m of [null,{state:'unavailable'}])assert.ok(symphonyMetrics(m).every(([,v])=>v==='Unknown'));});
 test('historical zero and numeric usage distinct from unknown',()=>{const v=Object.fromEntries(symphonyMetrics({running:0,retrying:1,blocked:2,totals:{inputTokens:10,outputTokens:4,totalTokens:14,aggregateRuntimeSeconds:2.5}}));assert.equal(v['Running sessions'],'0');assert.equal(v['Total tokens'],'14');assert.equal(v['Aggregate session runtime (seconds)'],'2.5');assert.equal(v['Remaining account quota'],'Unknown');assert.equal(v['Total queued tasks'],'Unknown');});
@@ -9,6 +10,8 @@ function mockDOM(){
  const nodes=new Map();
  function node(){return {children:[],textContent:'',value:'',checked:false,files:[],append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}};}
  for(const id of ['symphony-ack','symphony-file','symphony-clear','symphony-result','symphony-message','symphony-duration','symphony-agents','symphony-session-preview','symphony-merge-policy','symphony-merge-preview','symphony-probe-pr','symphony-probe-run','symphony-probe-status','symphony-probe-result','symphony-runtime-run','symphony-runtime-status','symphony-runtime-result','symphony-storage-run','symphony-storage-status','symphony-storage-result','symphony-integration-confirm','symphony-integration-run','symphony-integration-status','symphony-integration-result','symphony-cross-setup','symphony-cross-setup-confirm','symphony-cross-prepare','symphony-cross-recovery','symphony-cross-candidate','symphony-cross-confirm','symphony-cross-recover','symphony-cross-inspect','symphony-cross-record','symphony-cross-read','symphony-cross-finish','symphony-cross-status','symphony-cross-instance','symphony-cross-result'])nodes.set(id,node());
+ for(const role of ARS_ROLES)for(const prefix of ['ars-weight-','ars-percent-','ars-slots-'])nodes.set(prefix+role.id,node());
+ for(const id of ['ars-allocation-total','ars-allocation-pool','ars-allocation-status','ars-allocation-reset'])nodes.set(id,node());
  return {nodes,document:{getElementById:id=>nodes.get(id),createElement:()=>node()}};
 }
 const bytes=()=>new TextEncoder().encode(JSON.stringify({generated_at:'2026-01-01T00:00:00Z',counts:{running:0,retrying:0,blocked:0},running:[],retrying:[],blocked:[],codex_totals:{input_tokens:0,output_tokens:0,total_tokens:0,seconds_running:0},rate_limits:null}));
@@ -187,5 +190,21 @@ test('integration diagnostic requires fresh confirmation, validates six checks a
    check();const pending=button.onclick();release(bad);await pending;assert.equal(result.hidden,true);assert.match(status.textContent,/invalid/);
   }
   check();const switched=button.onclick();repo='other/repo';release(response);await switched;assert.equal(result.hidden,true);assert.equal(button.disabled,true);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('integrated allocation follows session pool and resets with session lifecycle',()=>{
+ const original=globalThis.document,{nodes,document}=mockDOM();globalThis.document=document;
+ try{
+  initSymphony({repository:()=> 'owner/repo',isActive:()=>true});
+  assert.match(nodes.get('ars-allocation-pool').textContent,/1 slots/);
+  nodes.get('symphony-agents').value='10';nodes.get('symphony-agents').onchange();
+  assert.match(nodes.get('ars-allocation-pool').textContent,/10 slots/);
+  nodes.get('ars-weight-discussion').value='11';nodes.get('ars-weight-discussion').oninput();
+  assert.match(nodes.get('ars-allocation-status').textContent,/blocked/);
+  resetSymphonySession();
+  assert.equal(nodes.get('ars-weight-discussion').value,'10');
+  assert.match(nodes.get('ars-allocation-total').textContent,/100%/);
+  assert.match(nodes.get('ars-allocation-pool').textContent,/1 slots/);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
