@@ -43,11 +43,16 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false,crossCandidate=null;
+let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false,crossCandidate=null,crossEmptyRepo=null,crossPreparedRun=null;
 const crossPhases=['record','read','finish'];
 function crossButtons(){
   $('symphony-cross-inspect').disabled=crossBusy;
   for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage;
+  const setup=$('symphony-cross-setup-confirm'),canPrepare=crossStage===0&&crossEmptyRepo!==null&&crossEmptyRepo===selected();
+  $('symphony-cross-setup').hidden=!canPrepare;
+  setup.disabled=crossBusy||!canPrepare;
+  if(!canPrepare)setup.checked=false;
+  $('symphony-cross-prepare').disabled=crossBusy||!canPrepare||!setup.checked;
   const confirm=$('symphony-cross-confirm');
   $('symphony-cross-recovery').hidden=!crossCandidate;
   $('symphony-cross-candidate').textContent=crossCandidate?'Recovery candidate: '+crossCandidate+' — structural metadata only; signature not yet verified.':'';
@@ -55,9 +60,10 @@ function crossButtons(){
   if(!crossCandidate)confirm.checked=false;
   $('symphony-cross-recover').disabled=crossBusy||!crossCandidate||!confirm.checked;
 }
+function crossClearSetup(){crossEmptyRepo=null;$('symphony-cross-setup-confirm').checked=false;}
 function crossClearCandidate(){crossCandidate=null;$('symphony-cross-confirm').checked=false;}
 export function clearSymphonyProbe(){
-  crossRun=null;crossStage=0;crossResults=[];crossRecovered=false;crossClearCandidate();crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
+  crossRun=null;crossStage=0;crossResults=[];crossRecovered=false;crossPreparedRun=null;crossClearSetup();crossClearCandidate();crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
   $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
@@ -129,7 +135,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
     if(!repo||repo!==home()){message.textContent='Select the home repository.';return;}
     const epoch=probeEpoch,current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
-    crossBusy=true;crossStage=3;crossRun=null;crossRecovered=false;crossClearCandidate();crossButtons();
+    crossBusy=true;crossStage=3;crossRun=null;crossRecovered=false;crossClearSetup();crossClearCandidate();crossButtons();
     message.textContent='Inspecting isolated diagnostic storage…';
     try{
       const r=await api('/api/symphony/cross-request-inspect',{repository:repo},45000);
@@ -137,20 +143,40 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       if(!r||!['empty','occupied','incomplete','blocked'].includes(r.state)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid inspection');
       if(r.state==='occupied'&&(typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||!['recorded','read'].includes(r.phase)))throw Error('Invalid metadata');
       if(r.recoveryCandidate!==undefined&&(r.recoveryCandidate!==true||r.state!=='incomplete'||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)))throw Error('Invalid recovery metadata');
+      if(crossPreparedRun!==null&&(r.recoveryCandidate!==true||r.runId!==crossPreparedRun))throw Error('Prepared experiment not confirmed; clear scope and inspect manually');
       const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
       if(r.recoveryCandidate===true){
-        crossCandidate=r.runId;safe.runId=r.runId;safe.recoveryCandidate=true;
+        crossPreparedRun=null;crossCandidate=r.runId;safe.runId=r.runId;safe.recoveryCandidate=true;
         message.textContent='Partial experiment candidate found. Confirm recovery explicitly; no signature validity established yet.';
       }else if(r.state==='occupied'){
         safe.runId=r.runId;safe.phase=r.phase;crossRun=r.runId;crossRecovered=true;crossStage=1;
         message.textContent='Stored experiment found. Manually read and revalidate it before finish. Metadata alone does not establish recovery.';
       }else if(r.state==='empty'){
-        crossStage=0;message.textContent='No isolated diagnostic experiment found. You may manually start a new one.';
+        crossStage=0;crossEmptyRepo=repo;message.textContent='No isolated diagnostic experiment found. You may manually start a new one.';
       }else message.textContent='Inspection '+r.state+'. Stop: no automatic recovery or deletion.';
       // Retain already displayed evidence; an inspection is not a successful diagnostic phase.
       crossResults.push({phase:'inspect',...safe,...(r.state==='occupied'?{storedPhase:r.phase,phase:'inspect'}:{})});
       result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
     }catch{if(current())message.textContent='Inspection unavailable or invalid. Stop: retry inspection manually.';}
+    finally{crossBusy=false;crossButtons();}
+  };
+  $('symphony-cross-setup-confirm').onchange=crossButtons;
+  $('symphony-cross-prepare').onclick=async()=>{
+    if(crossBusy||crossStage!==0||crossEmptyRepo===null||crossEmptyRepo!==selected()||!$('symphony-cross-setup-confirm').checked||!isProbeActive()||!api)return;
+    const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
+    if(!repo||repo!==home()){crossClearSetup();crossButtons();message.textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    crossBusy=true;crossClearSetup();crossClearCandidate();crossStage=3;crossRun=null;crossPreparedRun=null;crossRecovered=false;crossButtons();
+    message.textContent='Preparing isolated synthetic partial experiment…';
+    try{
+      const r=await api('/api/symphony/cross-request-prepare',{repository:repo,confirmPartialSetup:true},45000);
+      if(!current())return;
+      if(!r||r.state!=='partial-prepared'||typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid preparation');
+      crossPreparedRun=r.runId;
+      crossResults.push({phase:'prepare',state:r.state,runId:r.runId,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false});
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+      message.textContent='Partial synthetic experiment prepared deliberately. Save evidence, then inspect stored experiment manually. No actual process interruption.';
+    }catch{if(current())message.textContent='Preparation blocked, unavailable or invalid. Inspect before any retry; isolated storage may remain.';}
     finally{crossBusy=false;crossButtons();}
   };
   $('symphony-cross-confirm').onchange=crossButtons;
@@ -178,7 +204,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     if(!repo||repo!==home()){message.textContent='Select the home repository.';return;}
     const epoch=probeEpoch,expectedRun=crossRun;
     const current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
-    crossBusy=true;crossButtons();message.textContent='Running phase '+(i+1)+' of 3…';
+    crossBusy=true;crossClearSetup();crossButtons();message.textContent='Running phase '+(i+1)+' of 3…';
     try{
       const r=await api('/api/symphony/cross-request-diagnostic',{repository:repo,phase,...(i===0?{}:{expectedRunId:expectedRun})},45000);
       if(!current())return;
