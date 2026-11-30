@@ -18,41 +18,43 @@ function draft(input){
  return o;
 }
 export class ArsForumStore{
- constructor(sql,transaction,clock){
+ constructor(sql,transaction,clock,{ownerDrafts=false}={}){
   this.sql=sql;this.transaction=transaction;this.clock=clock;
-  sql.exec('CREATE TABLE IF NOT EXISTS ars_forum_reference_v1 (repository TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, area TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(repository,seq), UNIQUE(repository,id))');
+  this.ownerDrafts=ownerDrafts===true;
+  this.table=this.ownerDrafts?'ars_forum_owner_v1':'ars_forum_reference_v1';
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (repository TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, area TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(repository,seq), UNIQUE(repository,id))`);
  }
  // Trusted scope is separate from the untrusted draft. Only synthetic human
  // drafts are represented; no claims about real authors or authenticated agents.
  append(repository,input){
   const key=repositoryKey(repository),d=draft(input);
   return this.transaction(()=>{
-   const existing=this.sql.exec('SELECT seq,id,area,body,created_at FROM ars_forum_reference_v1 WHERE repository=? AND id=?',key,d.id).toArray()[0];
+   const existing=this.sql.exec(`SELECT seq,id,area,body,created_at FROM ${this.table} WHERE repository=? AND id=?`,key,d.id).toArray()[0];
    if(existing){
     if(existing.area!==d.area||existing.body!==d.body)throw Error('Conflicting draft ID');
     return this.record(key,existing);
    }
-   const head=this.sql.exec('SELECT seq,created_at FROM ars_forum_reference_v1 WHERE repository=? ORDER BY seq DESC LIMIT 1',key).toArray()[0];
+   const head=this.sql.exec(`SELECT seq,created_at FROM ${this.table} WHERE repository=? ORDER BY seq DESC LIMIT 1`,key).toArray()[0];
    if(!head){
-    const count=this.sql.exec('SELECT COUNT(DISTINCT repository) AS n FROM ars_forum_reference_v1').toArray()[0].n;
+    const count=this.sql.exec(`SELECT COUNT(DISTINCT repository) AS n FROM ${this.table}`).toArray()[0].n;
     if(count>=FORUM_LIMITS.repositories)throw Error('Repository limit reached');
    }
    const now=this.clock(),seq=(head?.seq??0)+1;
    if(!timestamp(now)||head&&now<head.created_at||!Number.isSafeInteger(seq)||seq<1||seq>FORUM_LIMITS.messagesPerRepository)throw Error('Forum limit or clock fault');
-   this.sql.exec('INSERT INTO ars_forum_reference_v1(repository,seq,id,area,body,created_at) VALUES(?,?,?,?,?,?)',key,seq,d.id,d.area,d.body,now);
+   this.sql.exec(`INSERT INTO ${this.table}(repository,seq,id,area,body,created_at) VALUES(?,?,?,?,?,?)`,key,seq,d.id,d.area,d.body,now);
    return this.record(key,{seq,id:d.id,area:d.area,body:d.body,created_at:now});
   });
  }
  record(repository,row){
-  return {repository,sequence:row.seq,id:row.id,area:row.area,body:row.body,createdAt:row.created_at,provenance:'synthetic-human-draft',referenceOnly:true,dispatchAuthorized:false};
+  return {repository,sequence:row.seq,id:row.id,area:row.area,body:row.body,createdAt:row.created_at,provenance:this.ownerDrafts?'owner-saved-draft':'synthetic-human-draft',referenceOnly:!this.ownerDrafts,dispatchAuthorized:false};
  }
  list(repository,{after=0,limit=20}={}){
   const key=repositoryKey(repository);
   if(!Number.isSafeInteger(after)||after<0||after>FORUM_LIMITS.messagesPerRepository||!Number.isSafeInteger(limit)||limit<1||limit>50)throw Error('Invalid page');
   return this.transaction(()=>{
-   const rows=this.sql.exec('SELECT seq,id,area,body,created_at FROM ars_forum_reference_v1 WHERE repository=? AND seq>? ORDER BY seq LIMIT ?',key,after,limit+1).toArray();
+   const rows=this.sql.exec(`SELECT seq,id,area,body,created_at FROM ${this.table} WHERE repository=? AND seq>? ORDER BY seq LIMIT ?`,key,after,limit+1).toArray();
    const records=rows.slice(0,limit).map(r=>this.record(key,r));
-   return {repository:key,records,nextAfter:rows.length>limit?records.at(-1).sequence:null,referenceOnly:true,dispatchAuthorized:false};
+   return {repository:key,records,nextAfter:rows.length>limit?records.at(-1).sequence:null,referenceOnly:!this.ownerDrafts,dispatchAuthorized:false};
   });
  }
 }
