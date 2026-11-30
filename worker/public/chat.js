@@ -5,7 +5,7 @@ import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=recovery-interface';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
 import {initResearchTabs} from './research-tabs.js?v=ars-forum-02a';
-import {initForum,clearForum,refreshForum} from './ars-forum.js?v=repository-02b';
+import {initForum,clearForum,refreshForum} from './ars-forum.js?v=persistent-02e';
 import {updateRepositoryLink} from './repository-link.js';
 const state={agent:'',agents:[],agentId:null,models:{},modelId:'',csrf:'',conversation:null,image:null,busy:false,previewUrl:null,imageSelection:0,preparing:false,tab:null,repository:'',home:'',login:'',model:'',deployed:null,conversationRequest:0};
 const $=id=>document.getElementById(id);
