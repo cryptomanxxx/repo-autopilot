@@ -1742,14 +1742,17 @@ test('integration diagnostic requires owner confirmation and releases its lease 
  assert.equal(store.acquireLock(lock,'other-holder',60000),true);
  assert.equal((await send()).status,429);assert.equal(calls,0);
  store.releaseLock(lock,'other-holder');
- let complete;
- store.observationIntegrationDiagnostic=async()=>{calls++;return new Promise(resolve=>{complete=resolve;});};
+ let complete,entered;
+ const entry=new Promise(resolve=>{entered=resolve;});
+ store.observationIntegrationDiagnostic=async()=>{calls++;return new Promise(resolve=>{complete=resolve;entered();});};
  const pending=send();
- // Wait for the first handler to enter its diagnostic RPC before testing exclusion.
- for(let i=0;i<100&&!complete;i++)await new Promise(resolve=>setImmediate(resolve));
- assert.equal(typeof complete,'function');
- assert.equal((await send()).status,429);assert.equal(calls,1);
- complete(result);
+ // Synchronize with actual RPC entry rather than counting event-loop turns.
+ let timer;
+ try{
+  await Promise.race([entry,pending.then(r=>{throw Error('Diagnostic returned before RPC entry: '+r.status);}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Diagnostic RPC entry timed out')),5000);})]);
+  assert.equal(typeof complete,'function');
+  assert.equal((await send()).status,429);assert.equal(calls,1);
+ }finally{clearTimeout(timer);complete?.(result);}
  const response=await pending;
  assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.deepEqual(await response.json(),result);
  store.observationIntegrationDiagnostic=async()=>{throw Error('synthetic RPC fault');};
@@ -1780,7 +1783,7 @@ test('owner forum API requires fresh installation, stable identity, explicit sav
   assert.equal(owner,'owner');assert.ok(store.getSession(hash));assert.deepEqual(page,{after:0,limit:20});
   return {records:records.has(id)?[records.get(id)]:[],nextAfter:null,dispatchAuthorized:false};
  };
- const body={repository:'owner/repo',confirmSave:true,draft:{id:'one',area:'general',body:'Research idea'}};
+ const body={repository:'owner/repo',repositoryId:123,confirmSave:true,draft:{id:'one',area:'general',body:'Research idea'}};
  const send=(b=body,headers={},a=auth)=>handle(post('/api/forum',a,b,headers),env,{fetchImpl});
  const read=(name='owner/repo',suffix='')=>handle(request('/api/forum?repo='+encodeURIComponent(name)+suffix,{cookie:auth.cookie}),env,{fetchImpl});
  assert.equal((await send({...body,confirmSave:false})).status,400);
@@ -1793,7 +1796,7 @@ test('owner forum API requires fresh installation, stable identity, explicit sav
  assert.equal((await saved.json()).repositoryId,123);
  assert.equal((await (await read()).json()).records[0].body,'Research idea');
  assert.deepEqual((await (await read('owner/other')).json()).records,[]);
- repoId=789;assert.deepEqual((await (await read()).json()).records,[]);
+ repoId=789;assert.deepEqual((await (await read()).json()).records,[]);assert.equal((await send()).status,409);
  assert.equal((await read('owner/repo','&limit=51')).status,400);
  assert.equal((await read('owner/unknown')).status,403);
  installed=false;assert.equal((await read()).status,403);assert.equal((await send()).status,403);

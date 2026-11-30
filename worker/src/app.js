@@ -289,9 +289,10 @@ async function route(request,env,config,url,{fetchImpl,now}) {
   const body=await readJson(request);
   if(url.pathname==='/api/forum')return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Forum is owner-only.');
-    if(Object.keys(body).length!==3||!Object.hasOwn(body,'repository')||body.confirmSave!==true||!Object.hasOwn(body,'draft'))throw new UserError(400,'Explicitly confirm saving a forum draft.');
+    if(Object.keys(body).length!==4||!Object.hasOwn(body,'repository')||!Number.isSafeInteger(body.repositoryId)||body.repositoryId<1||body.confirmSave!==true||!Object.hasOwn(body,'draft'))throw new UserError(400,'Explicitly confirm saving a forum draft.');
     let draft;try{draft=validateForumDraft(body.draft);}catch{throw new UserError(400,'Invalid forum draft.');}
     const scope=await forumScope(body.repository);
+    if(scope.repositoryId!==body.repositoryId)throw new UserError(409,'Repository identity changed. Reload the forum.');
     const record=await store.appendOwnerForum(hash,config.owner,scope.repositoryId,draft);
     if(!record)throw new UserError(401,'Sign in again.');
     return json(200,{...record,...scope});
