@@ -275,3 +275,8 @@ Next: design bounded restart/recovery qualification with explicit run binding at
 ## RA-GRAPH-06E1 — Local process replacement and research graph history
 
 PR #197 merged after CI and Codex approval; disk-backed synthetic recovery regression across separate, gracefully exited Node processes. See [qualification plan](RA-GRAPH-06E1-RECOVERY.md). Not proof of abrupt interruption or a Cloudflare Durable Object restart. PRs #189–197 independently confirmed merged and restored as partial progress references under RA-GRAPH-06. Replace the eight-progress-reference per-node limit with the existing 120 unique-reference manifest ceiling; keep existing file size, milestone and paginated GitHub read budgets. Large graph/network/board cards show recent links or references and route to the complete milestone inspector; list and search retain history. No new resources or permissions. RA-GRAPH-06 remains partial, RA-GRAPH-07 remains dependent. Future PRs still require explicit manifest registration; open PR declarations remain provisional. CI pending for this change.
+
+
+## RA-GRAPH — Inline progress history usability correction
+
+Operator screenshot after #198 showed the compact card and #195–197 links, but the history button opened a distant inspector without visible feedback at the clicked location. Replace it with an inline toggle, bounded scrollable history, accessible expanded state and descending PR-number ordering (creation order proxy, not merge timestamp). Preserve expansion on same-repository refresh, keep the full inspector, and register merged #198 as partial progress. No extra GitHub reads, resources or completion authority. CI and production UI verification pending.
