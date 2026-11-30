@@ -32,7 +32,36 @@ test('reference projection requires matching persisted receipt after signed inge
   for(const k of ['liveVerified','dispatchAuthorized','journalWriteAuthorized'])assert.equal(r[k],false);
   assert.equal((await receiveObservationReference(wire,receiver)).state,'blocked');
   assert.deepEqual(project(),r);assert.equal(JSON.stringify(j.history()),before);
-  const receipt=receiver.receipts()[0];
+  const receipt=receiver.receipts()[0],binding=receiver.binding('agent');
+  const updateReceipt=v=>db.prepare('UPDATE symphony_observation_receipts SET snapshot=?').run(JSON.stringify(v));
+  for(const patch of [{agentId:'imposter'},{sessionId:'other'},{repository:'other/repo'},{planSha:'b'.repeat(40)},{revision:1},{agentRevision:3},{reportedAt:999},{recordedAt:3001},{status:'completed'},{pr:7}]){
+   updateReceipt({...receipt,...patch});assert.equal(project().state,'unavailable',JSON.stringify(patch));
+  }
+  updateReceipt(receipt);
+  const updateKey=v=>db.prepare('UPDATE symphony_observation_keys SET snapshot=?').run(JSON.stringify(v));
+  for(const patch of [{agentId:'imposter'},{milestoneId:'wrong'},{expiresAt:3000},{issuedAt:3001},{spkiHex:'bad'}]){
+   updateKey({...binding,...patch});assert.equal(project().state,'unavailable',JSON.stringify(patch));
+  }
+  updateKey(binding);
+  const history=j.history();
+  const updateHistory=(rev,v)=>db.prepare('UPDATE symphony_history SET snapshot=? WHERE revision=?').run(JSON.stringify(v),rev);
+  updateHistory(1,{...history[1],stopRequested:true});assert.equal(project().state,'unavailable');
+  updateHistory(1,history[1]);
+  updateHistory(2,{...history[2],updatedAt:2999});assert.equal(project().state,'unavailable');
+  updateHistory(2,history[2]);
+  assert.deepEqual(project(),r);
+  receiver.revoke('agent');
+  assert.equal(project().activities[0].status,'unconfirmed');
+  const next=await encodeSignedObservation({...o,sessionRevision:2,agentRevision:2,status:'completed'},keys.privateKey);
+  assert.equal((await receiveObservationReference(next,receiver)).state,'blocked');
+  assert.equal(JSON.stringify(j.history()),before);
+  updateKey(binding);
+  assert.equal(receiptActivity(adapter,tx,plan,90000).activities[0].status,'unconfirmed');
+  assert.equal(receiptActivity(adapter,tx,{...plan,sha:'b'.repeat(40)},3000).state,'unavailable');
+  db.prepare('DELETE FROM symphony_history WHERE revision=1').run();
+  assert.equal(project().state,'unavailable');
+  db.prepare('INSERT INTO symphony_history(revision,snapshot) VALUES(?,?)').run(1,JSON.stringify(history[1]));
+  assert.deepEqual(project(),r);
   db.prepare('UPDATE symphony_observation_receipts SET snapshot=?').run(JSON.stringify({...receipt,milestoneId:'wrong'}));
   assert.equal(project().state,'unavailable');
   db.prepare('DELETE FROM symphony_observation_receipts').run();
