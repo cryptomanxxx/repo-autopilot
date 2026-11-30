@@ -29,3 +29,24 @@ export function classifyRoleProposal(input){
   return result('reference-eligible','role-output-match');
  }catch{return result('blocked','invalid-input');}
 }
+
+// Offline task-context qualification. Context must originate from the trusted
+// controller, never from a proposal. This does not authenticate that controller.
+const contextFields=['role','repository','planSha','taskId','principalId','implementerId','state'];
+const ownRecord=(input,keys)=>{
+ if(!input||typeof input!=='object')throw Error('Invalid record');
+ const d=Object.getOwnPropertyDescriptors(input);
+ if(Reflect.ownKeys(d).length!==keys.length||!keys.every(k=>Object.hasOwn(d,k)&&Object.hasOwn(d[k],'value')))throw Error('Invalid record');
+ return Object.fromEntries(keys.map(k=>[k,d[k].value]));
+};
+export function qualifyRoleProposal(input,trustedContext){
+ const blocked=reason=>({state:'blocked',reason,referenceOnly:true,dispatchAuthorized:false,writeAuthorized:false,mergeAuthorized:false,spendAuthorized:false});
+ try{
+  const proposal=ownRecord(input,fields),context=ownRecord(trustedContext,contextFields);
+  const classification=classifyRoleProposal(proposal);
+  if(classification.state!=='reference-eligible')return classification;
+  if(context.state!=='assigned')return blocked('task-unavailable');
+  if(!contextFields.filter(k=>k!=='state').every(k=>context[k]===proposal[k]))return blocked('trusted-context-mismatch');
+  return {...classification,reason:'trusted-context-match'};
+ }catch{return blocked('invalid-context');}
+}
