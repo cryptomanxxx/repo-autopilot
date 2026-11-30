@@ -1742,14 +1742,17 @@ test('integration diagnostic requires owner confirmation and releases its lease 
  assert.equal(store.acquireLock(lock,'other-holder',60000),true);
  assert.equal((await send()).status,429);assert.equal(calls,0);
  store.releaseLock(lock,'other-holder');
- let complete;
- store.observationIntegrationDiagnostic=async()=>{calls++;return new Promise(resolve=>{complete=resolve;});};
+ let complete,entered;
+ const entry=new Promise(resolve=>{entered=resolve;});
+ store.observationIntegrationDiagnostic=async()=>{calls++;return new Promise(resolve=>{complete=resolve;entered();});};
  const pending=send();
- // Wait for the first handler to enter its diagnostic RPC before testing exclusion.
- for(let i=0;i<100&&!complete;i++)await new Promise(resolve=>setImmediate(resolve));
- assert.equal(typeof complete,'function');
- assert.equal((await send()).status,429);assert.equal(calls,1);
- complete(result);
+ // Synchronize with actual RPC entry rather than counting event-loop turns.
+ let timer;
+ try{
+  await Promise.race([entry,pending.then(r=>{throw Error('Diagnostic returned before RPC entry: '+r.status);}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Diagnostic RPC entry timed out')),5000);})]);
+  assert.equal(typeof complete,'function');
+  assert.equal((await send()).status,429);assert.equal(calls,1);
+ }finally{clearTimeout(timer);complete?.(result);}
  const response=await pending;
  assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.deepEqual(await response.json(),result);
  store.observationIntegrationDiagnostic=async()=>{throw Error('synthetic RPC fault');};
