@@ -5,11 +5,11 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {ArsForumStore,FORUM_LIMITS} from '../worker/src/ars-forum-store.js';
-function open(path,clock=()=>1000){
+function open(path,clock=()=>1000,options={}){
  const db=new DatabaseSync(path);
  const sql={exec(q,...args){const stmt=db.prepare(q);if(q.startsWith('SELECT'))return {toArray:()=>stmt.all(...args)};stmt.run(...args);}};
  const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}};
- return {db,store:new ArsForumStore(sql,tx,clock)};
+ return {db,store:new ArsForumStore(sql,tx,clock,options)};
 }
 const draft=(id='one',body='Research idea',area='general')=>({id,body,area});
 test('repository scoped messages survive database close and reopen, case aliases share scope',()=>{
@@ -57,4 +57,20 @@ test('global repository bound and malformed drafts fail closed',()=>{
   assert.throws(()=>h.store.list('owner/..'));
   assert.equal(h.store.list('owner/repo-0').records.length,2);
  }finally{h.db.close();}
+});
+
+test('owner drafts persist independently of synthetic records and name-based references',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ars-owner-')),path=join(dir,'forum.db');
+ let h=open(path);
+ try{
+  h.store.append('github/123',draft('one','Synthetic'));
+  h.db.close();h=null;h=open(path,()=>1000,{ownerDrafts:true});
+  assert.deepEqual(h.store.list('github/123').records,[]);
+  const a=h.store.append('github/123',draft('one','Owner draft'));
+  assert.equal(a.provenance,'owner-saved-draft');assert.equal(a.referenceOnly,false);assert.equal(a.dispatchAuthorized,false);
+  h.db.close();h=null;h=open(path,()=>1000,{ownerDrafts:true});
+  assert.deepEqual(h.store.list('github/123').records,[a]);assert.deepEqual(h.store.list('github/456').records,[]);
+  h.db.close();h=null;h=open(path);
+  assert.equal(h.store.list('github/123').records[0].body,'Synthetic');
+ }finally{if(h)h.db.close();rmSync(dir,{recursive:true,force:true});}
 });
