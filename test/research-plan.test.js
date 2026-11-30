@@ -545,3 +545,23 @@ test('refresh preserves previous graph baseline until accumulated result is comm
   assert.deepEqual(descendants(container).filter(n=>n.textContent.startsWith('Progress PR #')).map(n=>n.textContent),nums.slice().reverse().map(n=>'Progress PR #'+n+' — Merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
  });
+
+test('open declarations and mapped evidence share descending order before and after expansion',async()=>{
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const nums=[101,102,103,104,105];
+  const body=dependencyManifest({pr:null,progressPrs:nums,dependsOn:[]},{dependsOn:['one']});
+  const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6))}:api(path);
+  const snapshot=await readResearchPlan(c,repository);
+  const {attachOpenResearchPulls}=await import('../worker/src/research-plan.js');
+  const p={number:106,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: one'};
+  const container=fakeNode('div'),status=fakeNode('p');
+  renderResearchPlan({repository,snapshot:attachOpenResearchPulls(snapshot,[p]),container,status});
+  const card=descendants(container).find(n=>n.className==='rp-node-card'&&n.dataset.live==='true');
+  const links=()=>descendants(card).filter(n=>n.tag==='a').map(n=>n.textContent);
+  assert.deepEqual(links(),['PR #106 · Open (declared)','PR #105 · Merged','PR #104 · Merged']);
+  descendants(card).find(n=>n.textContent==='View all 6 PRs').onclick();
+  assert.deepEqual(links(),['PR #106 · Open (declared)',...nums.slice().reverse().map(n=>'PR #'+n+' · Merged')]);
+  assert.equal(card.dataset.state,'partial');
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
