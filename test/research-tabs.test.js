@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RESEARCH_SECTIONS,researchSection,nextResearchSection,initResearchTabs} from '../worker/public/research-tabs.js';
-test('exact ten navigation sections and safe fallback',()=>{
- assert.deepEqual(RESEARCH_SECTIONS,['overview','plan','activity','forum','symphony','dare','codex','evidence','safety','cloud']);
+test('exact eleven navigation sections and safe fallback',()=>{
+ assert.deepEqual(RESEARCH_SECTIONS,['overview','plan','activity','forum','agents','symphony','dare','codex','evidence','safety','cloud']);
  assert.equal(researchSection('unknown'),'overview');assert.equal(researchSection(null),'overview');
 });
 test('keyboard navigation wraps and supports Home and End',()=>{
@@ -12,6 +12,7 @@ test('keyboard navigation wraps and supports Home and End',()=>{
  assert.equal(nextResearchSection('dare','Home'),'overview');
  assert.equal(nextResearchSection('dare','End'),'cloud');
  assert.equal(nextResearchSection('codex','Enter'),null);
+ assert.equal(nextResearchSection('forum','ArrowRight'),'agents');assert.equal(nextResearchSection('agents','ArrowRight'),'symphony');
 });
 test('subtab selection updates visibility, accessibility and focus without actions',()=>{
  const nodes=new Map();
