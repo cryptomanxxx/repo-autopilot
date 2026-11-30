@@ -243,7 +243,7 @@ test('unverified progress is not partial evidence and completion mapping remains
  assert.equal((await readResearchPlan(client(merged,completed),repository)).groups[0].items[0].state,'merged');
 });
 test('progress references are bounded and cannot duplicate completion or each other',()=>{
- for(const progressPrs of [[100],[101,101],null,['101'],Array.from({length:9},(_,i)=>101+i)])assert.throws(()=>validateResearchManifest(dependencyManifest({progressPrs},{})));
+ for(const progressPrs of [[100],[101,101],null,['101'],Array.from({length:MAX_MANIFEST_PR_REFERENCES+1},(_,i)=>101+i)])assert.throws(()=>validateResearchManifest(dependencyManifest({progressPrs},{})));
  const body={version:1,groups:[{title:'A',source:'a.md',items:Array.from({length:Math.floor(MAX_MANIFEST_PR_REFERENCES/7)+1},(_,i)=>({id:String(i),label:'Work',pr:null,progressPrs:Array.from({length:7},(_,j)=>i*7+j+1)}))}]};
  assert.throws(()=>validateResearchManifest(body),/Too many PR references/);
 });
@@ -518,5 +518,24 @@ test('refresh preserves previous graph baseline until accumulated result is comm
   assert.ok(descendants(container).some(n=>n.textContent.includes('agent-1 · running at observation (reference only)')));
   assert.ok(descendants(container).some(n=>n.href==='https://github.com/'+repository+'/pull/42'));
   assert.ok(descendants(container).some(n=>n.textContent.includes('live agents not verified')));
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+ });
+
+ test('long progress history stays searchable and accessible without completing milestone',async()=>{
+ const nums=Array.from({length:17},(_,i)=>101+i);
+ const body=dependencyManifest({pr:null,progressPrs:nums,dependsOn:[]},{dependsOn:['one']});
+ const c=client(merged,body),api=c.api;c.api=async path=>path.startsWith('pulls/')?{...merged,number:Number(path.slice(6))}:api(path);
+ const snapshot=await readResearchPlan(c,repository);
+ const item=snapshot.groups[0].items[0];assert.equal(item.state,'partial');assert.equal(item.progressEvidence.length,17);
+ assert.equal(snapshot.groups[1].items[0].dependencyState,'waiting');
+ assert.equal(filterResearchGroups(snapshot.groups,{query:'PR #101'})[0].items[0].id,'one');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const container=fakeNode('div'),status=fakeNode('p');renderResearchPlan({repository,snapshot,container,status});
+  const card=descendants(container).find(n=>n.className==='rp-node-card'&&n.dataset.state==='partial');
+  assert.equal(descendants(card).filter(n=>n.className==='rp-node-pr rp-progress-pr').length,3);
+  assert.ok(descendants(card).some(n=>n.href==='https://github.com/'+repository+'/pull/117'));
+  descendants(card).find(n=>n.textContent==='View all 17 progress PRs').onclick();
+  for(const n of nums)assert.ok(descendants(container).some(e=>e.textContent==='Progress PR #'+n+' — Merged'));
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
  });

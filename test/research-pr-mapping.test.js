@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {proposeResearchPrMapping as propose} from '../worker/src/research-pr-mapping.js';
+import {MAX_MANIFEST_PR_REFERENCES} from '../worker/src/research-plan.js';
 const repository='owner/repo',planSha='a'.repeat(40),headSha='b'.repeat(40);
 const plan={repository,sha:planSha,branch:'main'};
 const session={repository,planSha,sessionId:'session-1',revision:2,updatedAt:2000,deadline:901000,stopRequested:false,clockFault:false,milestoneIds:['one','two'],agents:[{agentId:'agent-1',milestoneId:'one',revision:1,status:'reserved',pr:null}]};
@@ -36,6 +37,8 @@ test('duplicate mapping is idempotent and cross-milestone conflict is rejected',
  assert.equal(run({manifest:withItems({pr:155})}).state,'blocked');
 });
 test('manifest capacity and malformed references remain bounded',()=>{
- assert.equal(run({manifest:withItems({progressPrs:[1,2,3,4,5,6,7,8]})}).reason,'manifest_limit');
+ const long=Array.from({length:MAX_MANIFEST_PR_REFERENCES-2},(_,i)=>200+i);
+ assert.equal(run({manifest:withItems({progressPrs:long.slice(0,-1)})}).state,'proposal');
+ assert.equal(run({manifest:withItems({progressPrs:long})}).reason,'manifest_limit');
  assert.equal(run({manifest:withItems({progressPrs:[1,1]})}).reason,'manifest_invalid');
 });

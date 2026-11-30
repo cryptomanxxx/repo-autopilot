@@ -16,7 +16,7 @@ export function validateResearchManifest(m){
    if(i.pr!==null&&(!Number.isSafeInteger(i.pr)||i.pr<1))throw new Error('Invalid PR reference');
    if(i.pr!==null)prs.add(i.pr);
    const progressPrs=Object.hasOwn(i,'progressPrs')?i.progressPrs:[];
-   if(!Array.isArray(progressPrs)||progressPrs.length>8||progressPrs.some(n=>!Number.isSafeInteger(n)||n<1||n===i.pr)||new Set(progressPrs).size!==progressPrs.length)throw new Error('Invalid progress PR references');
+   if(!Array.isArray(progressPrs)||progressPrs.length>MAX_MANIFEST_PR_REFERENCES||progressPrs.some(n=>!Number.isSafeInteger(n)||n<1||n===i.pr)||new Set(progressPrs).size!==progressPrs.length)throw new Error('Invalid progress PR references');
    for(const n of progressPrs)prs.add(n);
    if(prs.size>MAX_MANIFEST_PR_REFERENCES)throw new Error('Too many PR references');
    const dependsOn=Object.hasOwn(i,'dependsOn')?i.dependsOn:null;

@@ -1,6 +1,6 @@
 import {agentActivityModel,agentObservationLabel} from './research-agent-view.js?v=1';
 import {evidenceCoverageLabel} from './research-evidence-pages.js?v=2';
-import {mountResearchNetwork} from './research-network.js?v=158';
+import {mountResearchNetwork} from './research-network.js?v=progress-history';
 import {researchChanges,HIGHLIGHT_MS} from './research-changes.js?v=158';
 // Repository-specific read-only projection; no agent actions.
 export function researchPlanModel(repository,snapshot){
@@ -11,6 +11,8 @@ const STATES={merged:'✓ Merged implementation',open:'○ Open PR',unverified:'
 const stateLabel=i=>i.state==='unmapped'&&i.dependencyState==='waiting'?'Awaiting prerequisites':STATES[i.state]||'Unknown evidence';
 const progressRefs=i=>i.progressEvidence||[];
 const liveRefs=i=>i.livePulls||[];
+// Keep large cards compact; the milestone inspector retains every historical link.
+const compactProgress=i=>progressRefs(i).length>4?progressRefs(i).slice(-3):progressRefs(i);
 const evidenceLabel=p=>({merged:'Merged',open:'Open',unverified:'Unverified'})[p.state]||'Unverified';
 const dependencyLabel=i=>({unknown:'Prerequisites not fully declared',waiting:'Waiting for prerequisite merge evidence','merge-prerequisites-met':'Declared merge prerequisites met'})[i.dependencyState]||'Prerequisites not assessed';
 export function researchGraphLayout(groups){
@@ -199,10 +201,12 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
    const card=el('div',undefined,'rp-node-card');card.dataset.state=i.state;card.dataset.live=String(liveRefs(i).length>0);
    card.append(makeNode(i));
    if(Number.isSafeInteger(i.pr)&&i.pr>0){const a=link('PR #'+i.pr,base+'/pull/'+i.pr);a.className='rp-node-pr';a.setAttribute('aria-label','Open PR #'+i.pr+' for '+i.id+' on GitHub (new tab)');card.append(a);}
-   for(const p of progressRefs(i)){
+   const shown=compactProgress(i);
+   for(const p of shown){
     const a=link('PR #'+p.pr+' · '+evidenceLabel(p),base+'/pull/'+p.pr);a.className='rp-node-pr rp-progress-pr';
     a.setAttribute('aria-label','Open progress PR #'+p.pr+' for '+i.id+' ('+evidenceLabel(p)+')');card.append(a);
    }
+   if(shown.length<progressRefs(i).length){const more=button('View all '+progressRefs(i).length+' progress PRs',()=>showDetail(i.id));more.className='rp-node-pr';card.append(more);}
    for(const p of liveRefs(i)){const a=link('PR #'+p.pr+' · Open (declared)',base+'/pull/'+p.pr);a.className='rp-node-pr rp-live-pr';card.append(a);}
    if(i.pr===null&&!progressRefs(i).length&&!liveRefs(i).length)card.append(el('span',i.dependencyState==='waiting'?'Awaiting prerequisites':'No PR assigned','rp-node-no-pr'));
    mark(card,i);return card;
@@ -217,7 +221,8 @@ export function renderResearchPlan({repository,snapshot,container,status,interme
     for(const entry of column.items){
      const card=makeNode(entry.item);card.className+=' rp-board-card';
      card.append(el('span',entry.track,'rp-board-track'));
-     if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));for(const p of progressRefs(entry.item))card.append(el('span','Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
+     if(entry.item.pr!==null)card.append(el('span','PR #'+entry.item.pr,'rp-board-track'));for(const p of compactProgress(entry.item))card.append(el('span','Progress PR #'+p.pr+' · '+evidenceLabel(p),'rp-board-track'));
+     if(compactProgress(entry.item).length<progressRefs(entry.item).length)card.append(el('span','Select to view all '+progressRefs(entry.item).length+' progress PRs','rp-board-track'));
      for(const p of liveRefs(entry.item))card.append(el('span','Live PR #'+p.pr+' · Open (declared)','rp-board-track'));card.dataset.live=String(liveRefs(entry.item).length>0);mark(card,entry.item);section.append(card);
     }
     board.append(section);
