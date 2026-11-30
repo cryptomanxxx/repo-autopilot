@@ -306,7 +306,7 @@ test('live discovery filters by encoded default branch before the bounded list r
  c.api=async path=>{if(path.startsWith('pulls?')){requests.push(path);return [];}return api(path);};
  const r=await readResearchPlanWithOpenPulls(c,repository);
  assert.equal(r.livePullsState,'loaded');
- assert.deepEqual(requests,['pulls?state=open&base=release%2Fmain%2Bstable&per_page=30&sort=updated&direction=desc']);
+ assert.deepEqual(requests,['pulls?state=open&base=release%2Fmain%2Bstable&per_page=30&sort=updated&direction=desc','pulls?state=closed&base=release%2Fmain%2Bstable&per_page=30&sort=updated&direction=desc']);
 });
 
 test('graph highlights only observed changes, keeps latest summary and resets on session clear',async()=>{
@@ -563,5 +563,29 @@ test('open declarations and mapped evidence share descending order before and af
   descendants(card).find(n=>n.textContent==='View all 6 PRs').onclick();
   assert.deepEqual(links(),['PR #106 · Open (declared)',...nums.slice().reverse().map(n=>'PR #'+n+' · Merged')]);
   assert.equal(card.dataset.state,'partial');
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('recent merged declarations bridge open-to-registered transition without satisfying prerequisites',async()=>{
+ const {attachOpenResearchPulls,readResearchPlanWithOpenPulls}=await import('../worker/src/research-plan.js');
+ const {researchChanges}=await import('../worker/public/research-changes.js');
+ const original=globalThis.document;globalThis.document={createElement:fakeNode};
+ try{
+  const body=dependencyManifest({pr:null,dependsOn:[]},{dependsOn:['one']});
+  const p={number:202,state:'open',base:{repo:{full_name:repository},ref:'main'},head:{repo:{full_name:repository}},body:'Research-Milestone: one'};
+  const closed={...p,state:'closed',merged_at:'2026-11-30T15:40:00Z'};
+  const c=client(merged,body),api=c.api;
+  c.api=async path=>path.startsWith('pulls?state=open')?[]:path.startsWith('pulls?state=closed')?[closed,{...closed,number:203,merged_at:null},{...closed,number:204,head:{repo:{full_name:'fork/repo'}}},{...closed,number:205,body:'Research-Milestone: missing'}]:api(path);
+  const plan=await readResearchPlanWithOpenPulls(c,repository);
+  assert.equal(plan.mergedDiscoveryState,'loaded');
+  const item=plan.groups[0].items[0];assert.deepEqual(item.livePulls,[{pr:202,state:'merged'}]);assert.equal(item.state,'unmapped');assert.equal(plan.groups[1].items[0].dependencyState,'waiting');
+  const previous=attachOpenResearchPulls(plan,[p]);
+  assert.equal(researchChanges(previous,plan)[0].kind,'merged');
+  const container=fakeNode('div'),status=fakeNode('p');renderResearchPlan({repository,snapshot:plan,container,status});
+  assert.ok(descendants(container).some(n=>n.textContent==='PR #202 · Merged (declared)'));
+  const registered=await readResearchPlan(client(merged,dependencyManifest({pr:null,progressPrs:[202],dependsOn:[]},{dependsOn:['one']})),repository);
+  assert.deepEqual(attachOpenResearchPulls(registered,[],[closed]).groups[0].items[0].livePulls,[]);
+  c.api=async path=>{if(path.startsWith('pulls?state=closed'))throw Error('offline');return path.startsWith('pulls?state=open')?[p]:api(path);};
+  const degraded=await readResearchPlanWithOpenPulls(c,repository);assert.equal(degraded.mergedDiscoveryState,'unavailable');assert.deepEqual(degraded.groups[0].items[0].livePulls,[{pr:202,state:'open'}]);
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
