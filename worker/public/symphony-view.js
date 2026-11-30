@@ -40,8 +40,8 @@ function refreshSessionPreview(){
   $('symphony-merge-preview').textContent=symphonyMergePolicyPreview($('symphony-merge-policy').value);
   renderAllocation();
 }
-export function resetSymphonySession(){
-  $('symphony-duration').value='15';$('symphony-agents').value='1';$('symphony-merge-policy').value='manual';refreshSessionPreview();resetAllocation();
+export function resetSymphonySession({preserveAllocation=false}={}){
+  $('symphony-duration').value='15';$('symphony-agents').value='1';$('symphony-merge-policy').value='manual';refreshSessionPreview();if(!preserveAllocation)resetAllocation();
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
