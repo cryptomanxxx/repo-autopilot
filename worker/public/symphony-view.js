@@ -1,3 +1,4 @@
+import {initAllocation,resetAllocation,renderAllocation} from './ars-allocation-view.js';
 import {createResearchScope} from './research-scope.js';
 import {normalizeSymphonyState,SYMPHONY_REVISION} from './symphony-state.js';
 const $=id=>document.getElementById(id);
@@ -37,9 +38,10 @@ export function symphonyMergePolicyPreview(policy){
 function refreshSessionPreview(){
   $('symphony-session-preview').textContent=symphonySessionPreview($('symphony-duration').value,$('symphony-agents').value);
   $('symphony-merge-preview').textContent=symphonyMergePolicyPreview($('symphony-merge-policy').value);
+  renderAllocation();
 }
 export function resetSymphonySession(){
-  $('symphony-duration').value='15';$('symphony-agents').value='1';$('symphony-merge-policy').value='manual';refreshSessionPreview();
+  $('symphony-duration').value='15';$('symphony-agents').value='1';$('symphony-merge-policy').value='manual';refreshSessionPreview();resetAllocation();
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
@@ -286,5 +288,5 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     }
   };
   $('symphony-ack').onchange=()=>{if(!$('symphony-ack').checked)clearSymphony();};
-  clearSymphony();
+  initAllocation();clearSymphony();
 }
