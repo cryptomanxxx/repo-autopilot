@@ -43,11 +43,11 @@ export function resetSymphonySession(){
 }
 const scope=createResearchScope();
 let selected=()=>'',active=()=>false,model=null,modelTicket=null;
-let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[];
+let probeEpoch=0,probeBusy=false,runtimeBusy=false,storageBusy=false,crossBusy=false,crossRun=null,crossStage=0,crossResults=[],crossRecovered=false;
 const crossPhases=['record','read','finish'];
-function crossButtons(){for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage; }
+function crossButtons(){$('symphony-cross-inspect').disabled=crossBusy;for(const [i,p] of crossPhases.entries())$('symphony-cross-'+p).disabled=crossBusy||i!==crossStage; }
 export function clearSymphonyProbe(){
-  crossRun=null;crossStage=0;crossResults=[];crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
+  crossRun=null;crossStage=0;crossResults=[];crossRecovered=false;crossButtons();$('symphony-cross-status').textContent='';$('symphony-cross-result').textContent='';$('symphony-cross-result').hidden=true;
   $('symphony-storage-status').textContent='';$('symphony-storage-result').textContent='';$('symphony-storage-result').hidden=true;
   $('symphony-runtime-status').textContent='';$('symphony-runtime-result').textContent='';$('symphony-runtime-result').hidden=true;
   probeEpoch++;$('symphony-probe-pr').value='';$('symphony-probe-result').textContent='';$('symphony-probe-result').hidden=true;$('symphony-probe-status').textContent='';
@@ -114,6 +114,31 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
     }catch{if(current())message.textContent='Diagnostic unavailable or invalid. Cleanup not confirmed; inspect diagnostic storage before retrying.';}
     finally{storageBusy=false;button.disabled=false;}
   };
+  $('symphony-cross-inspect').onclick=async()=>{
+    if(crossBusy||!isProbeActive()||!api)return;
+    const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
+    if(!repo||repo!==home()){message.textContent='Select the home repository.';return;}
+    const epoch=probeEpoch,current=()=>epoch===probeEpoch&&repo===selected()&&isProbeActive();
+    crossBusy=true;crossStage=3;crossRun=null;crossRecovered=false;crossButtons();
+    message.textContent='Inspecting isolated diagnostic storage…';
+    try{
+      const r=await api('/api/symphony/cross-request-inspect',{repository:repo},45000);
+      if(!current())return;
+      if(!r||!['empty','occupied','incomplete','blocked'].includes(r.state)||r.synthetic!==true||r.liveVerified!==false||r.dispatchAuthorized!==false||r.journalWriteAuthorized!==false)throw Error('Invalid inspection');
+      if(r.state==='occupied'&&(typeof r.runId!=='string'||! /^[a-f0-9]{32}$/.test(r.runId)||!['recorded','read'].includes(r.phase)))throw Error('Invalid metadata');
+      const safe={state:r.state,synthetic:true,liveVerified:false,dispatchAuthorized:false,journalWriteAuthorized:false};
+      if(r.state==='occupied'){
+        safe.runId=r.runId;safe.phase=r.phase;crossRun=r.runId;crossRecovered=true;crossStage=1;
+        message.textContent='Stored experiment found. Manually read and revalidate it before finish. Metadata alone does not establish recovery.';
+      }else if(r.state==='empty'){
+        crossStage=0;message.textContent='No isolated diagnostic experiment found. You may manually start a new one.';
+      }else message.textContent='Inspection '+r.state+'. Stop: no automatic recovery or deletion.';
+      // Retain already displayed evidence; an inspection is not a successful diagnostic phase.
+      crossResults.push({phase:'inspect',...safe,...(r.state==='occupied'?{storedPhase:r.phase,phase:'inspect'}:{})});
+      result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
+    }catch{if(current())message.textContent='Inspection unavailable or invalid. Stop: retry inspection manually.';}
+    finally{crossBusy=false;crossButtons();}
+  };
   for(const [i,phase] of crossPhases.entries())$('symphony-cross-'+phase).onclick=async()=>{
     if(crossBusy||crossStage!==i||!isProbeActive()||!api)return;
     const repo=selected(),message=$('symphony-cross-status'),result=$('symphony-cross-result');
@@ -133,7 +158,7 @@ export function initSymphony({repository,isActive,api,home=()=>'',isProbeActive=
       if(i===2){safe.replayRejected=true;safe.cleanup=true;}
       crossRun=r.runId;crossResults.push(safe);crossStage=i+1;
       result.textContent=JSON.stringify(crossResults,null,2);result.hidden=false;
-      message.textContent=i===2?'3/3 phases passed — cross-request synthetic persistence observed; live agents and actual Durable Object restart not verified.':'Phase '+(i+1)+' passed. Continue manually; isolated diagnostic data remains stored.';
+      message.textContent=i===2?(crossRecovered?'Recovered synthetic experiment: readback and replay protection passed; isolated cleanup reported. Original record response and actual Durable Object restart not verified in this view.':'3/3 phases passed — cross-request synthetic persistence observed; live agents and actual Durable Object restart not verified.'):'Phase '+(i+1)+' passed. Continue manually; isolated diagnostic data remains stored.';
     }catch{if(current()){crossStage=3;message.textContent='Phase blocked, unavailable or invalid. Stop: diagnostic storage may remain. Inspect before retrying.';}}
     finally{crossBusy=false;crossButtons();}
   };
