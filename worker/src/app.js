@@ -5,7 +5,7 @@ import {probeAgentCI} from './agent-ci-probe.js';
 import {inspectOciConnection} from './oci-connection-status.js';
 import {readCloudStatus} from './cloud-status.js';
 import {githubClient,GitHubError,readLimited} from './github.js';
-import {repositoryName,createGitHub} from '../../src/github.js';
+import {repositoryName,createGitHub,ASTRONOMY_REPO,ASTRONOMY_POST_MERGE_SCOPE} from '../../src/github.js';
 import {PublicError,UserError} from './errors.js';
 import {hex,randomHex,base64url,sha256,sealState,openState} from './crypto.js';
 import {connector,isConnectorPath,finishConnect,failConnect,logOauth,githubHandoff,sealGithub} from './connector.js';
@@ -489,7 +489,8 @@ async function dashboard(url,{store,session,fetchImpl,repository}) {
 export async function dashboardData({store,token,fetchImpl,repository,number=null,updated='',pullLimit=DASHBOARD_PULLS,runLimit=DASHBOARD_RUNS,fresh=false,cachedOnly=false}) {
   const client=createGitHub({token,fetchImpl,pullLimit,runLimit,userAgent:'repo-autopilot-chat'});
   const repo=repository.toLowerCase(),key=number?`pull:${repo}:${number}:${updated}`:`overview:${repo}${pullLimit===DASHBOARD_PULLS&&runLimit===DASHBOARD_RUNS?'':`:${pullLimit}:${runLimit}`}`;
-  const cached=fresh?null:await store.getCache(key);
+  let cached=fresh?null:await store.getCache(key);
+  if(repo===ASTRONOMY_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==ASTRONOMY_POST_MERGE_SCOPE) cached=null;
   if(cached?.refused) throw new UserError(cached.refused.status,cached.refused.message);
   if(cached||cachedOnly) return cached;
   const load=await store.startDashboardLoad(repository);
@@ -517,7 +518,11 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
   }
   // A result with a failed part is cached only briefly, so a transient GitHub error does not stick. A pull
   // request that changed while loading is not cached at all: the next load should read it again.
-  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available ? ERROR_CACHE_MS : number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
+  const unsettledAstronomy=value.postMergeCi?.scope===ASTRONOMY_POST_MERGE_SCOPE&&(
+    !['success','failure'].includes(value.postMergeCi.state)||!value.postMergeExperiments?.complete||
+    value.postMergeExperiments.runs.some(run=>!['success','failure'].includes(run.state))
+  );
+  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available ? ERROR_CACHE_MS : !unsettledAstronomy&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
   return value;
 }
 

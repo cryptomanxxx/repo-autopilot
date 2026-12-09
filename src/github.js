@@ -22,6 +22,29 @@ export function ciState(checks, statuses) {
   if (states.some(s => !['success', 'neutral', 'skipped'].includes(s))) return 'pending';
   return 'success';
 }
+// Explicit workflow identities for this mixed-purpose repository. Do not guess
+// from editable workflow/job names or change CI semantics for other repos.
+export const ASTRONOMY_REPO = 'cryptomanxxx/debatt-ai-open-astronomy-lab';
+export const ASTRONOMY_POST_MERGE_SCOPE = 'astronomy-workflows-v1';
+const astronomyCI = '.github/workflows/ci.yml';
+const astronomyExperiments = new Set(['.github/workflows/queue-experiment.yml', '.github/workflows/fits-006.yml']);
+function astronomyPostMerge(data, sha) {
+  const runs=data.workflow_runs;
+  if(!Array.isArray(runs)||!Number.isSafeInteger(data.total_count)||data.total_count<runs.length) throw new Error('Malformed Actions run list');
+  const bound=runs.filter(r=>r.head_sha===sha&&r.event==='push'&&r.head_branch==='main'&&r.repository?.full_name?.toLowerCase()===ASTRONOMY_REPO);
+  const complete=runs.length<100&&data.total_count===runs.length;
+  const main=bound.filter(r=>r.path===astronomyCI);
+  const workflowState=r=>r.status==='completed'&&r.conclusion!=='success'&&!FAILED_CHECKS.includes(r.conclusion)
+    ? 'unknown' : ciState([r],[]);
+  const states=main.map(workflowState);
+  const state=states.includes('failure')?'failure':!complete||!main.length||states.includes('unknown')?'unknown':states.includes('pending')?'pending':'success';
+  return {
+    ci:{state,sha,complete,available:true,scope:ASTRONOMY_POST_MERGE_SCOPE},
+    experiments:{complete,available:true,runs:bound.filter(r=>astronomyExperiments.has(r.path)&&Number.isSafeInteger(r.id)&&r.id>0).map(r=>({
+      name:r.name || r.path, state:workflowState(r), url:`https://github.com/${ASTRONOMY_REPO}/actions/runs/${r.id}`
+    }))}
+  };
+}
 // Uniqueness is scoped to the complete GitHub PR commit list, not the
 // repository's entire object database. Keep the original Codex prefix.
 export function resolveCodexPrefix(head,codex,commits){
@@ -79,7 +102,7 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
     let verification={complete:false}, changed=false;
     let details = {ci: 'unknown', reviews: [], codexComments: [], detailError: null, codex: {state:'unknown',label:'Codex: details unavailable'}, progress:{reviewCount:null,updatesAfterReview:null,currentCompleted:false}, checksComplete:false};
     // Post-merge CI is a separate commit and must never be mixed into PR-head merge readiness.
-    let postMergeCi = {state:'unknown',sha:null,complete:false,available:false};
+    let postMergeCi = {state:'unknown',sha:null,complete:false,available:false}, postMergeExperiments;
     // Limit concurrency and API cost; detail errors are visible, never treated as approval.
     try {
       const [reviews, comments, inline, checks, status, reactions, commits] = await Promise.all([get(`${root}/pulls/${pr.number}/reviews?per_page=100`), get(`${root}/issues/${pr.number}/comments?per_page=100`), get(`${root}/pulls/${pr.number}/comments?per_page=100`), get(`${root}/commits/${pr.head.sha}/check-runs?per_page=100`), get(`${root}/commits/${pr.head.sha}/status?per_page=100`), get(`${root}/issues/${pr.number}/reactions?per_page=100`), get(`${root}/pulls/${pr.number}/commits?per_page=100`)]);
@@ -109,18 +132,25 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
       const sha=pr.merge_commit_sha;
       postMergeCi={state:'unknown',sha,complete:false,available:false};
       try {
-        const [mergeChecks,mergeStatus]=await Promise.all([
-          get(`${root}/commits/${sha}/check-runs?per_page=100`),
-          get(`${root}/commits/${sha}/status?per_page=100`),
-        ]);
-        const checks=mergeChecks.check_runs, statuses=mergeStatus.statuses;
-        if(!Array.isArray(checks)||!Array.isArray(statuses)) throw new Error('Malformed merged-commit CI response');
-        const complete=checks.length<100 && statuses.length<100 &&
-          (mergeChecks.total_count??checks.length)<=checks.length;
-        const observedState=ciState(checks,statuses);
-        postMergeCi={state:complete || observedState==='failure' ? observedState : 'unknown',sha,complete,available:true};
+        if(repo.toLowerCase()===ASTRONOMY_REPO&&pr.base?.ref==='main') {
+          postMergeCi.scope=ASTRONOMY_POST_MERGE_SCOPE;
+          postMergeExperiments={complete:false,available:false,runs:[]};
+          const result=astronomyPostMerge(await get(`${root}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`),sha);
+          postMergeCi=result.ci;
+          postMergeExperiments=result.experiments;
+        } else {
+          const [mergeChecks,mergeStatus]=await Promise.all([
+            get(`${root}/commits/${sha}/check-runs?per_page=100`),
+            get(`${root}/commits/${sha}/status?per_page=100`),
+          ]);
+          const checks=mergeChecks.check_runs, statuses=mergeStatus.statuses;
+          if(!Array.isArray(checks)||!Array.isArray(statuses)) throw new Error('Malformed merged-commit CI response');
+          const complete=checks.length<100 && statuses.length<100 &&
+            (mergeChecks.total_count??checks.length)<=checks.length;
+          const observedState=ciState(checks,statuses);
+          postMergeCi={state:complete || observedState==='failure' ? observedState : 'unknown',sha,complete,available:true};
+        }
       } catch (error) {
-        postMergeCi={state:'unknown',sha,complete:false,available:false};
         warnings.push(`PR #${pr.number}: merged-commit CI unavailable; GitHub checks were not verified.`);
       }
     }
@@ -130,7 +160,7 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
       item.resolved=thread?thread.resolved:null;item.outdated=thread?thread.outdated===true:null;
     }
     const readiness=mergeReadiness(pr,{ci:details.ci,codex:details.codex,checksComplete:details.checksComplete,verification});
-    return {warnings, changed, item:{readiness,number:pr.number, title:pr.title, url:pr.html_url, state:pr.merged_at ? 'merged' : pr.state, draft:pr.draft, headSha:pr.head.sha, baseRef:pr.base?.ref, openedAt:pr.created_at, updatedAt:pr.updated_at, mergedAt:pr.merged_at, postMergeCi, ...details}};
+    return {warnings, changed, item:{readiness,number:pr.number, title:pr.title, url:pr.html_url, state:pr.merged_at ? 'merged' : pr.state, draft:pr.draft, headSha:pr.head.sha, baseRef:pr.base?.ref, openedAt:pr.created_at, updatedAt:pr.updated_at, mergedAt:pr.merged_at, postMergeCi, ...(postMergeExperiments?{postMergeExperiments}:{}), ...details}};
   }
   // The end of a GitHub Actions job's log. GitHub answers with a redirect to a signed download address,
   // which is read without the token and, where the store allows it, only from its last bytes.
