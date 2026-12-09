@@ -131,9 +131,14 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
   const headEvidence=codexHeadDisplay(pr);
   const codexText=pr.codex.state==='clear'?(headEvidence.state==='clear'?'✅ Latest commit clear':headEvidence.state==='prefix-clear'?'✅ PR prefix verified':'❔ SHA unverified'):pr.codex.state==='findings'?'⚠ Findings':pr.codex.state==='rejected'?'❌ Request rejected':waiting?'🔄 Pending':pr.codex.state==='incomplete'?'❔ History incomplete':progress.currentCompleted?'✓ Reviewed · unverified':'❔ Unverified';
   const mergedCi=pr.postMergeCi || {state:'unknown',complete:false,available:false};
+  const experiments=pr.postMergeExperiments;
+  const runs=experiments?.runs||[];
+  const experimentStates=runs.map(r=>r.state);
   const ciText=state=>state==='success'?'✅ Passed':state==='failure'?'❌ Failed':state==='pending'?'🔄 Running':'❔ Unknown';
   const mergedLabel=pr.state==='merged'?(mergedCi.available===false?'❔ Unavailable':mergedCi.complete===false?'❔ Incomplete':ciText(mergedCi.state)):'—';
-  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),cell('Main CI',mergedLabel,`ci-${pr.state==='merged'?mergedCi.state:'unknown'}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
+  const experimentState=experimentStates.includes('failure')?'failure':!experiments?.complete||experimentStates.includes('unknown')?'unknown':experimentStates.includes('pending')?'pending':runs.length?'success':'unknown';
+  const experimentLabel=!experiments?'—':!experiments.available?'❔ Unavailable':experimentState==='failure'?ciText(experimentState):!experiments.complete?'❔ Incomplete':runs.length?ciText(experimentState):'—';
+  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),cell('Main CI',mergedLabel,`ci-${pr.state==='merged'?mergedCi.state:'unknown'}`),cell('Experiment',experimentLabel,`ci-${experimentState}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
   summary.append(el('span','Details','expand-label'));
   node.append(summary);
   const detail=el('div','','pr-detail');
@@ -141,6 +146,14 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
   if(pr.state==='merged') {
     detail.append(el('p',`PR-head CI: ${ciText(pr.ci)} (commit ${pr.headSha.slice(0,10)}). This is historical, pre-merge evidence.`));
     detail.append(el('p',`Post-merge main CI: ${mergedLabel} (merge commit ${mergedCi.sha?.slice(0,10)||'unavailable'}). Checked independently; unknown is not a failure or a pass.`));
+    if(experiments) {
+      detail.append(el('h3','Experiment runs'),el('p',runs.length?'Scientific workflows are reported separately from Main CI.':experiments.complete?'No tracked experiment run was found for this merge commit.':`Experiment evidence: ${experimentLabel}.`));
+      for(const run of runs) {
+        const row=el('p','');
+        row.append(el('span',ciText(run.state)+' · ',`ci-${run.state}`),link(run.name,run.url));
+        detail.append(row);
+      }
+    }
   }
   detail.append(renderCodexHead(pr));
   const findings=findingsSection(progress.findings,{clearedAt:pr.codex?.state==='clear'?pr.codex.clearedAt:null});
@@ -169,7 +182,7 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
 export function renderPulls(container,pulls,{onMerge,onCodex,onCI,askedCodex=()=>false}={}) {
   const expanded=new Set([...container.querySelectorAll('details[open]')].map(n=>n.dataset.number));
   container.replaceChildren();
-  const headings=el('div','','pr-summary list-head');for(const title of ['PR','Merge','PR CI','Main CI','Codex','#Reviews','#Commits','#P1','#P2']) headings.append(el('span',title));headings.setAttribute('aria-hidden','true');container.append(headings);
+  const headings=el('div','','pr-summary list-head');for(const title of ['PR','Merge','PR CI','Main CI','Experiment','Codex','#Reviews','#Commits','#P1','#P2']) headings.append(el('span',title));headings.setAttribute('aria-hidden','true');container.append(headings);
   for(const pr of pulls) container.append(renderPull(pr,{open:expanded.has(String(pr.number)),onMerge,onCodex,onCI,askedCodex:kind=>askedCodex(kind,pr)}));
   if(!pulls.length) container.append(el('p','No pull requests found.'));
 }

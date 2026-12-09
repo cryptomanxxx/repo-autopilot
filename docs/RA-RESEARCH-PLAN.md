@@ -26,6 +26,8 @@ Adds a responsive read-only Board alongside Graph (default), Network and List. F
 
 ## RA-GRAPH roadmap and merge evidence
 
+The dashboard distinguishes Open Astronomy Lab's post-merge CI workflow from its tracked queue and FITS experiment workflows. Each run must be an exact merge-SHA push to `main` in that repository. Missing or partial workflow evidence cannot produce a green CI badge. The Experiment column preserves failures separately, with links in PR details. This is display evidence, not merge authorization or a scientific result, and it does not change repository workflows or other repositories' CI aggregation.
+
 | Milestone | Scope | Historical PR evidence |
 |---|---|---|
 | RA-GRAPH-01 | Responsive map and evidence inspector | [#143](https://github.com/cryptomanxxx/repo-autopilot/pull/143) |

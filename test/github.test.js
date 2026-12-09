@@ -1,6 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repositoryName,ciState,createGitHub,resolveCodexPrefix} from '../src/github.js';
+
+test('astronomy #40: a failed science run does not turn Main CI red',async()=>{
+ const repo='cryptomanxxx/debatt-ai-open-astronomy-lab';
+ const sha='47d39061ceeb99a377f75349539ede08bf3f41c3';
+ const pr={number:40,state:'closed',merged_at:'2026-12-09T19:35:45Z',merge_commit_sha:sha,head:{sha:'c'.repeat(40)},base:{ref:'main'}};
+ const run=(path,conclusion,extra={})=>({id:48387758019,name:'Workflow',path,head_sha:sha,event:'push',head_branch:'main',repository:{full_name:repo},status:'completed',conclusion,...extra});
+ const main=(conclusion='success',extra={})=>run('.github/workflows/ci.yml',conclusion,{id:48387758038,...extra});
+ const fits=run('.github/workflows/fits-006.yml','failure');
+ const lookalike=run('.github/workflows/other.yml','failure',{name:'CI'});
+ for(const [which,listed,total,expected,wantExperiment='failure'] of [
+   ['actual',[main(),fits,lookalike],3,'success'],
+   ['CI also fails',[main('failure'),fits],2,'failure'],
+   ['missing CI',[fits,lookalike],2,'unknown'],
+   ['truncated',[main(),fits],101,'unknown'],
+   ['pending',[main(null,{status:'in_progress'}),fits],2,'pending'],
+   ['skipped',[main('skipped'),fits],2,'unknown'],
+   ['wrong SHA',[main('success',{head_sha:'a'.repeat(40)}),fits],2,'unknown'],
+   ['wrong branch',[main('success',{head_branch:'preview'}),fits],2,'unknown'],
+   ['wrong repository',[main('success',{repository:{full_name:'other/repo'}}),fits],2,'unknown'],
+   ['PR-only',[main('success',{event:'pull_request'}),fits],2,'unknown'],
+   ['experiment on another SHA',[main(),{...fits,head_sha:'a'.repeat(40)}],2,'success',undefined],
+   ['denied',null,0,'unknown',undefined],
+ ]){
+   const fetchImpl=async url=>{
+     const parsed=new URL(url);
+     if(parsed.pathname.endsWith('/actions/runs')){
+       assert.equal(parsed.searchParams.get('head_sha'),sha);
+       assert.equal(parsed.searchParams.get('branch'),'main');
+       assert.equal(parsed.searchParams.get('event'),'push');
+       return listed?{ok:true,json:async()=>({total_count:total,workflow_runs:listed})}:{ok:false,status:403};
+     }
+     if(url.includes('/check-runs')) {
+       assert.ok(url.includes(pr.head.sha),'PR-head checks remain independent');
+       return {ok:true,json:async()=>({check_runs:[{status:'completed',conclusion:'success'}]})};
+     }
+     return {ok:true,json:async()=>url.includes('/status?')?{statuses:[]}:[]};
+   };
+   const {item}=await createGitHub({fetchImpl}).pullDetails(repo,pr);
+   assert.equal(item.ci,'success',which);
+   assert.equal(item.postMergeCi.state,expected,which);
+   assert.equal(item.postMergeCi.sha,sha,which);
+   assert.equal(item.postMergeCi.available,Boolean(listed),which);
+   if(which==='experiment on another SHA'||which==='denied') assert.deepEqual(item.postMergeExperiments.runs,[],which);
+   else assert.deepEqual(item.postMergeExperiments.runs.map(r=>[r.state,r.url]),[[wantExperiment,`https://github.com/${repo}/actions/runs/48387758019`]],which);
+ }
+});
 test('repository paths cannot escape the GitHub repo endpoint',()=>{assert.equal(repositoryName('octocat/Hello-World'),'octocat/Hello-World');for(const bad of ['a/../secrets','https://evil.example/a/b','a/b?x=y','a/..','a/b/c']) assert.throws(()=>repositoryName(bad));});
 test('missing, failed, unfinished and successful checks remain distinct',()=>{assert.equal(ciState([],[]),'unknown');assert.equal(ciState([{status:'in_progress'}],[]),'pending');assert.equal(ciState([{status:'completed',conclusion:'success'}],[{state:'failure'}]),'failure');assert.equal(ciState([{status:'completed',conclusion:'success'}],[]),'success');assert.equal(ciState([{status:'completed',conclusion:null}],[]),'pending');});
 test('API failures never become a successful snapshot',async()=>{const api=createGitHub({fetchImpl:async()=>({ok:false,status:403})});await assert.rejects(api.snapshot('a/b'),/access denied/);});

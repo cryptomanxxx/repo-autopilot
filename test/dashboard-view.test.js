@@ -161,6 +161,25 @@ test('rendered rejected PR exposes enabled retry and keeps merge blocked',()=>{
   } finally {if(previous===undefined) delete globalThis.document;else globalThis.document=previous;}
 });
 
+test('merged PR renders green Main CI and red experiment in different cells',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>({tag,children:[],dataset:{},append(...nodes){this.children.push(...nodes);}})};
+ try {
+  const url='https://github.com/cryptomanxxx/debatt-ai-open-astronomy-lab/actions/runs/48387758019';
+  const root=renderPull({number:40,title:'FITS 006',state:'merged',headSha:'a'.repeat(40),ci:'success',
+   readiness:{state:'merged',label:'Merged',reasons:[]},codex:{state:'clear',label:'Clear'},progress:{},
+   postMergeCi:{state:'success',sha:'b'.repeat(40),available:true,complete:true},
+   postMergeExperiments:{available:true,complete:true,runs:[{name:'One-image FITS pilot',state:'failure',url}]}});
+  const status=label=>root.children[0].children.find(c=>c.children[0]?.textContent===label);
+  assert.equal(status('Main CI').children[1].textContent,'✅ Passed');
+  assert.match(status('Main CI').className,/ci-success/);
+  assert.equal(status('Experiment').children[1].textContent,'❌ Failed');
+  assert.match(status('Experiment').className,/ci-failure/);
+  const walk=n=>[n,...n.children.flatMap(walk)];
+  assert.ok(walk(root).some(n=>n.tag==='a'&&n.href===url&&n.textContent==='One-image FITS pilot'));
+ } finally {if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});
+
 test('Codex current-head display distinguishes exact SHA, prefix, stale and incomplete evidence',()=>{
  const head='abcdef0123456789abcdef0123456789abcdef01';
  const pr={headSha:head,codex:{state:'clear',commit:head},progress:{truncated:false}};
