@@ -200,3 +200,42 @@ test('authenticated PR details preserve source prefix and attach scoped resoluti
   else {assert.equal(item.codex.commit,'abcdef0');assert.equal(item.codex.prefixResolution.sha,head);}
  }
 });
+
+test('Debatt-AI separates exact-merge push CI, Vercel deployment and latest scheduled runtime evidence',async()=>{
+  const repo='cryptomanxxx/debatt-ai',sha='b'.repeat(40),head='a'.repeat(40);
+  const pr={number:1606,state:'closed',merged_at:'2026-12-19T15:55:21Z',merge_commit_sha:sha,head:{sha:head},base:{ref:'main'}};
+  const run=(path,event,conclusion,id,extra={})=>({path:'.github/workflows/'+path,event,conclusion,status:'completed',id,run_number:id,head_sha:sha,head_branch:'main',repository:{full_name:repo},...extra});
+  const runs=[run('tests.yml','push','success',10),run('next-build.yml','push','success',11),
+    run('invariant-check.yml','schedule','success',12),run('invariant-check.yml','schedule','failure',13),
+    run('tests.yml','schedule','failure',14),run('next-build.yml','push','failure',15,{head_sha:head}),
+    run('qa-observer.yml','workflow_dispatch','failure',16),run('other.yml','push','failure',17),
+    run('tests.yml','push','failure',18,{repository:{full_name:'a/b'}})];
+  for(const mode of ['normal','deployment-failed','actions-denied','deployment-denied','truncated','missing','runtime-recovers','code-failed']){
+    const observed=mode==='missing'?[]:mode==='truncated'?runs.filter(r=>r.path.includes('tests.yml')):mode==='runtime-recovers'?[...runs,run('invariant-check.yml','schedule','success',19)]:mode==='code-failed'?[...runs,run('tests.yml','push','failure',20)]:runs;
+    let calls=0;
+    const fetchImpl=async url=>{
+      let data=[];
+      if(url.includes('/actions/runs?')) {
+        calls++;
+        assert.ok(url.includes('head_sha='+sha+'&branch=main'));
+        if(mode==='actions-denied') return {ok:false,status:403};
+        data={workflow_runs:observed,total_count:mode==='truncated'?1000:observed.length};
+      } else if(url.includes('/commits/'+sha+'/status?')){
+        calls++;
+        if(mode==='deployment-denied') return {ok:false,status:403};
+        const statuses=mode==='missing'?[]:[{context:'Vercel',state:mode==='deployment-failed'?'failure':'success'},{context:'unrelated',state:'failure'}];
+        data={sha,total_count:statuses.length,statuses};
+      } else if(url.includes('/check-runs')) data={check_runs:[{status:'completed',conclusion:'success'}]};
+      else if(url.includes('/status?')) data={statuses:[]};
+      return {ok:true,json:async()=>data};
+    };
+    const {item}=await createGitHub({fetchImpl}).pullDetails(repo,pr);
+    assert.equal(calls,2,'bounded independent post-merge reads');
+    assert.equal(item.ci,'success');assert.equal(item.readiness.state,'merged');
+    assert.equal(item.postMergeCi.scope,'debatt-ai-workflows-v1');
+    assert.equal(item.postMergeCi.state,['actions-denied','missing','truncated'].includes(mode)?'unknown':mode==='code-failed'?'failure':'success',mode);
+    assert.equal(item.postMergeDeployment.state,['deployment-denied','missing'].includes(mode)?'unknown':mode==='deployment-failed'?'failure':'success',mode);
+    assert.equal(item.postMergeRuntime.state,['actions-denied','missing','truncated'].includes(mode)?'unknown':mode==='runtime-recovers'?'success':'failure',mode);
+    if(mode==='normal') assert.deepEqual(item.postMergeRuntime.runs.map(r=>r.url),['https://github.com/'+repo+'/actions/runs/13']);
+  }
+});

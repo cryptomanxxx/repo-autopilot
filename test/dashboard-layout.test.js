@@ -7,7 +7,7 @@ const css=readFileSync(new URL('../worker/public/dashboard.css',import.meta.url)
 
 test('desktop PR table has ten shrinkable tracks and no fixed row minimum',()=>{
   const rules=[...css.matchAll(/\.pr-summary\{([^}]+)\}/g)].map(m=>m[1]);
-  const desktop=rules.find(rule=>rule.includes('grid-template-columns:minmax(0,3.8fr)'));
+  const desktop=rules.find(rule=>rule.includes('grid-template-columns:minmax(0,3.3fr)'));
   assert.ok(desktop,'desktop tracks must remain flexible');
   const columns=desktop.match(/grid-template-columns:([^;]+)/)[1];
   assert.equal([...columns.matchAll(/minmax\(0,[\d.]+fr\)/g)].length,10);
@@ -27,12 +27,17 @@ test('PR list headings and cell sequence retain P1 and P2 for all repositories',
     const container=make('div');
     renderPulls(container,[{number:1607,title:'Secure MCP gateway',state:'merged',headSha:'a'.repeat(40),
       ci:'success',readiness:{state:'merged',label:'Merged',reasons:[]},codex:{state:'clear'},
-      postMergeCi:{state:'success',available:true,complete:true},progress:{reviewCount:1,
+      postMergeCi:{state:'success',available:true,complete:true},postMergeDeployment:{state:'success',available:true,complete:true,runs:[{name:'Vercel',state:'success'}]},postMergeRuntime:{state:'failure',available:true,complete:true,runs:[{name:'invariant-check.yml',state:'failure'}]},progress:{reviewCount:1,
         updatesAfterReview:2,findings:{incomplete:false,p1:0,p2:3,items:[]}}}]);
     const [head,row]=container.children;
-    assert.deepEqual(head.children.map(n=>n.textContent),['PR','Merge','PR CI','Main CI','Experiment','Codex','#Reviews','#Commits','#P1','#P2']);
+    assert.deepEqual(head.children.map(n=>n.textContent),['PR','Merge','PR CI','Post-merge','Experiment','Codex','#Reviews','#Commits','#P1','#P2']);
     const cells=row.children[0].children;
     assert.equal(cells.length,11,'ten columns plus Details');
+    assert.equal(cells[3].children[1].textContent,'✅ Passed');
+    assert.equal(cells[3].children[2].children[0].textContent,'Deployment');
+    assert.equal(cells[3].children[2].children[1].textContent,'✅ Passed');
+    assert.equal(cells[3].children[3].children[0].textContent,'Runtime Health');
+    assert.equal(cells[3].children[3].children[1].textContent,'❌ Failed');
     assert.equal(cells[8].children[0].textContent,'P1');
     assert.equal(cells[9].children[0].textContent,'P2');
     assert.equal(cells[9].children[1].textContent,'3');
