@@ -45,6 +45,45 @@ function astronomyPostMerge(data, sha) {
     }))}
   };
 }
+// Explicit, repository-specific classification. Unknown workflows are not
+// silently counted as code CI or proof of production health.
+export const DEBATT_AI_REPO = 'cryptomanxxx/debatt-ai';
+export const DEBATT_AI_POST_MERGE_SCOPE = 'debatt-ai-workflows-v1';
+const debattCI = new Set(['.github/workflows/tests.yml','.github/workflows/next-build.yml','.github/workflows/lint-provider-usage.yml']);
+const emptyDebattStatus = sha => ({state:'unknown',sha,complete:false,available:false,runs:[]});
+function evidenceState(states, complete) {
+  return states.includes('failure')?'failure':!complete||!states.length||states.includes('unknown')?'unknown':states.includes('pending')?'pending':'success';
+}
+function debattWorkflowState(r) {
+  return r.status==='completed' ? r.conclusion==='success'?'success':FAILED_CHECKS.includes(r.conclusion)?'failure':'unknown' : ['queued','in_progress','requested','waiting','pending'].includes(r.status)?'pending':'unknown';
+}
+function debattActions(data,sha) {
+  const runs=data.workflow_runs;
+  if(!Array.isArray(runs)||!Number.isSafeInteger(data.total_count)||data.total_count<runs.length) throw new Error('Malformed Actions run list');
+  const complete=runs.length<100&&data.total_count===runs.length;
+  const bound=runs.filter(r=>r.head_sha===sha&&r.head_branch==='main'&&r.repository?.full_name?.toLowerCase()===DEBATT_AI_REPO);
+  const latest=filter=>{
+    const byPath=new Map();
+    for(const r of bound.filter(filter)) {
+      if(!Number.isSafeInteger(r.id)||r.id<=0||!Number.isSafeInteger(r.run_number)||r.run_number<=0) throw new Error('Malformed workflow identity');
+      const old=byPath.get(r.path);
+      if(!old||r.run_number>old.run_number||(r.run_number===old.run_number&&r.id>old.id)) byPath.set(r.path,r);
+    }
+    const evidence=[...byPath.values()].map(r=>({name:r.path.split('/').pop(),state:debattWorkflowState(r),url:'https://github.com/'+DEBATT_AI_REPO+'/actions/runs/'+r.id}));
+    return {state:evidenceState(evidence.map(r=>r.state),complete),sha,complete,available:true,runs:evidence};
+  };
+  return {
+    ci:{...latest(r=>r.event==='push'&&debattCI.has(r.path)),scope:DEBATT_AI_POST_MERGE_SCOPE},
+    runtime:latest(r=>(r.path==='.github/workflows/invariant-check.yml'&&r.event==='schedule')||(r.path==='.github/workflows/qa-observer.yml'&&r.event==='schedule'))
+  };
+}
+function debattDeployment(data,sha) {
+  if(!Array.isArray(data.statuses)||data.sha!==sha||!Number.isSafeInteger(data.total_count)||data.total_count<data.statuses.length) throw new Error('Malformed deployment status');
+  const complete=data.statuses.length<100&&data.total_count===data.statuses.length;
+  const matches=data.statuses.filter(r=>r.context==='Vercel');
+  const runs=matches.map(r=>({name:'Vercel',state:r.state==='success'?'success':r.state==='failure'||r.state==='error'?'failure':r.state==='pending'?'pending':'unknown',url:'https://github.com/'+DEBATT_AI_REPO+'/commit/'+sha+'/checks'}));
+  return {state:evidenceState(runs.map(r=>r.state),complete),sha,complete,available:true,runs};
+}
 // Uniqueness is scoped to the complete GitHub PR commit list, not the
 // repository's entire object database. Keep the original Codex prefix.
 export function resolveCodexPrefix(head,codex,commits){
@@ -102,7 +141,7 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
     let verification={complete:false}, changed=false;
     let details = {ci: 'unknown', reviews: [], codexComments: [], detailError: null, codex: {state:'unknown',label:'Codex: details unavailable'}, progress:{reviewCount:null,updatesAfterReview:null,currentCompleted:false}, checksComplete:false};
     // Post-merge CI is a separate commit and must never be mixed into PR-head merge readiness.
-    let postMergeCi = {state:'unknown',sha:null,complete:false,available:false}, postMergeExperiments;
+    let postMergeCi = {state:'unknown',sha:null,complete:false,available:false}, postMergeExperiments, postMergeDeployment, postMergeRuntime;
     // Limit concurrency and API cost; detail errors are visible, never treated as approval.
     try {
       const [reviews, comments, inline, checks, status, reactions, commits] = await Promise.all([get(`${root}/pulls/${pr.number}/reviews?per_page=100`), get(`${root}/issues/${pr.number}/comments?per_page=100`), get(`${root}/pulls/${pr.number}/comments?per_page=100`), get(`${root}/commits/${pr.head.sha}/check-runs?per_page=100`), get(`${root}/commits/${pr.head.sha}/status?per_page=100`), get(`${root}/issues/${pr.number}/reactions?per_page=100`), get(`${root}/pulls/${pr.number}/commits?per_page=100`)]);
@@ -132,7 +171,20 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
       const sha=pr.merge_commit_sha;
       postMergeCi={state:'unknown',sha,complete:false,available:false};
       try {
-        if(repo.toLowerCase()===ASTRONOMY_REPO&&pr.base?.ref==='main') {
+        if(repo.toLowerCase()===DEBATT_AI_REPO&&pr.base?.ref==='main') {
+          postMergeCi={...emptyDebattStatus(sha),scope:DEBATT_AI_POST_MERGE_SCOPE};
+          postMergeDeployment=emptyDebattStatus(sha);
+          postMergeRuntime=emptyDebattStatus(sha);
+          await Promise.all([
+            get(`${root}/actions/runs?head_sha=${sha}&branch=main&per_page=100`).then(data=>{
+              const result=debattActions(data,sha);
+              postMergeCi=result.ci;postMergeRuntime=result.runtime;
+            }).catch(()=>warnings.push(`PR #${pr.number}: code CI and runtime workflow evidence unavailable.`)),
+            get(`${root}/commits/${sha}/status?per_page=100`).then(data=>{
+              postMergeDeployment=debattDeployment(data,sha);
+            }).catch(()=>warnings.push(`PR #${pr.number}: deployment evidence unavailable.`))
+          ]);
+        } else if(repo.toLowerCase()===ASTRONOMY_REPO&&pr.base?.ref==='main') {
           postMergeCi.scope=ASTRONOMY_POST_MERGE_SCOPE;
           postMergeExperiments={complete:false,available:false,runs:[]};
           const result=astronomyPostMerge(await get(`${root}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`),sha);
@@ -160,7 +212,7 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
       item.resolved=thread?thread.resolved:null;item.outdated=thread?thread.outdated===true:null;
     }
     const readiness=mergeReadiness(pr,{ci:details.ci,codex:details.codex,checksComplete:details.checksComplete,verification});
-    return {warnings, changed, item:{readiness,number:pr.number, title:pr.title, url:pr.html_url, state:pr.merged_at ? 'merged' : pr.state, draft:pr.draft, headSha:pr.head.sha, baseRef:pr.base?.ref, openedAt:pr.created_at, updatedAt:pr.updated_at, mergedAt:pr.merged_at, postMergeCi, ...(postMergeExperiments?{postMergeExperiments}:{}), ...details}};
+    return {warnings, changed, item:{readiness,number:pr.number, title:pr.title, url:pr.html_url, state:pr.merged_at ? 'merged' : pr.state, draft:pr.draft, headSha:pr.head.sha, baseRef:pr.base?.ref, openedAt:pr.created_at, updatedAt:pr.updated_at, mergedAt:pr.merged_at, postMergeCi, ...(postMergeExperiments?{postMergeExperiments}:{}), ...(postMergeDeployment?{postMergeDeployment,postMergeRuntime}:{}), ...details}};
   }
   // The end of a GitHub Actions job's log. GitHub answers with a redirect to a signed download address,
   // which is read without the token and, where the store allows it, only from its last bytes.

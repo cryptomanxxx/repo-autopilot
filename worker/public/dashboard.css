@@ -40,7 +40,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
    no fixed minimum row width that would force a sideways swipe on tablets. */
 #pulls{container-type:inline-size}
 @media(min-width:851px){
-  .pr-summary{min-width:0;grid-template-columns:minmax(0,3.8fr) minmax(0,1.08fr) minmax(0,.82fr) minmax(0,.87fr) minmax(0,.92fr) minmax(0,1.35fr) minmax(0,.63fr) minmax(0,.67fr) minmax(0,.36fr) minmax(0,.36fr);gap:8px;padding:16px 60px 16px 14px}
+  .pr-summary{min-width:0;grid-template-columns:minmax(0,3.3fr) minmax(0,1.08fr) minmax(0,.82fr) minmax(0,1.37fr) minmax(0,.92fr) minmax(0,1.35fr) minmax(0,.63fr) minmax(0,.67fr) minmax(0,.36fr) minmax(0,.36fr);gap:8px;padding:16px 60px 16px 14px}
   .pr-summary>.list-cell:not(.pr-title){text-align:center;align-items:center}
   .pr-summary>.list-cell>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
   .pr-summary.list-head>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
@@ -73,3 +73,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .connection-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(160px,1.5fr) auto;gap:8px 14px;align-items:center;padding:12px 16px}.connection-row+.connection-row{border-top:1px solid #2a3c55}.connection-empty{padding:12px 16px;margin:0}#mcp-url{overflow-wrap:anywhere}.small-button{padding:4px 10px;font-size:13px}
 @media(max-width:600px){.connection-row{grid-template-columns:1fr auto}.connection-row strong{grid-column:1/-1}}
 .connect{max-width:620px}.connect form{margin-top:20px}
+
+/* Stack independent status signals in the existing column, preserving P1/P2. */
+.pr-summary .post-merge-summary .cell-label{display:block}
+.post-merge-summary .post-merge-sub{align-items:inherit;text-align:inherit;gap:2px;max-width:100%;width:100%;border-top:1px solid #2a3c55;padding-top:4px}
+.post-merge-summary .ci-unknown{color:#a8b7cc}

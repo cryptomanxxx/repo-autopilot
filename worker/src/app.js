@@ -5,7 +5,7 @@ import {probeAgentCI} from './agent-ci-probe.js';
 import {inspectOciConnection} from './oci-connection-status.js';
 import {readCloudStatus} from './cloud-status.js';
 import {githubClient,GitHubError,readLimited} from './github.js';
-import {repositoryName,createGitHub,ASTRONOMY_REPO,ASTRONOMY_POST_MERGE_SCOPE} from '../../src/github.js';
+import {repositoryName,createGitHub,ASTRONOMY_REPO,ASTRONOMY_POST_MERGE_SCOPE,DEBATT_AI_REPO,DEBATT_AI_POST_MERGE_SCOPE} from '../../src/github.js';
 import {PublicError,UserError} from './errors.js';
 import {hex,randomHex,base64url,sha256,sealState,openState} from './crypto.js';
 import {connector,isConnectorPath,finishConnect,failConnect,logOauth,githubHandoff,sealGithub} from './connector.js';
@@ -491,6 +491,7 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
   const repo=repository.toLowerCase(),key=number?`pull:${repo}:${number}:${updated}`:`overview:${repo}${pullLimit===DASHBOARD_PULLS&&runLimit===DASHBOARD_RUNS?'':`:${pullLimit}:${runLimit}`}`;
   let cached=fresh?null:await store.getCache(key);
   if(repo===ASTRONOMY_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==ASTRONOMY_POST_MERGE_SCOPE) cached=null;
+  if(repo===DEBATT_AI_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE) cached=null;
   if(cached?.refused) throw new UserError(cached.refused.status,cached.refused.message);
   if(cached||cachedOnly) return cached;
   const load=await store.startDashboardLoad(repository);
@@ -522,7 +523,7 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
     !['success','failure'].includes(value.postMergeCi.state)||!value.postMergeExperiments?.complete||
     value.postMergeExperiments.runs.some(run=>!['success','failure'].includes(run.state))
   );
-  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available ? ERROR_CACHE_MS : !unsettledAstronomy&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
+  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available ? ERROR_CACHE_MS : !unsettledAstronomy&&value.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
   return value;
 }
 
