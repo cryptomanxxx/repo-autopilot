@@ -145,12 +145,18 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
   if(deployment||runtime) {
     mainCell.append(cell('Deployment',postMergeLabel(deployment),`post-merge-sub ci-${deployment?.state||'unknown'}`),cell('Runtime Health',postMergeLabel(runtime),`post-merge-sub ci-${runtime?.state||'unknown'}`));
   }
-  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.state==='merged'?`${pr.readiness.label} · ${mergeOriginLabel(pr.mergeOriginAvailable===true?pr.mergeOrigin:'unknown')}`:pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),mainCell,cell('Experiment',experimentLabel,`ci-${experimentState}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
+  // The marker describes the recorded decision, not the PR author or a verified actor identity.
+  const origin=pr.state==='merged'&&pr.mergeOriginAvailable===true?pr.mergeOrigin:'unknown';
+  const originText=pr.state!=='merged'?'':origin==='autonomous-ai'?'🤖 AI':origin==='human-approved'?'👤 Human':'—';
+  const originCell=cell('Merged by',originText,'merge-origin '+(origin==='autonomous-ai'?'origin-ai':origin==='human-approved'?'origin-human':'muted'));
+  if(pr.state==='merged')originCell.title=mergeOriginLabel(origin)+' · Recorded merge decision, not verified actor identity.';
+  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),originCell,cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),mainCell,cell('Experiment',experimentLabel,`ci-${experimentState}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
   summary.append(el('span','Details','expand-label'));
   node.append(summary);
   const detail=el('div','','pr-detail');
   if(pr.state==='open'&&!pr.detailError&&onMerge) detail.append(mergeBar(pr,{onMerge,onCodex,onCI,askedCodex}));
   if(pr.state==='merged') {
+    detail.append(el('p',`Merge origin: ${mergeOriginLabel(origin)}. ${pr.mergeOriginAvailable===true?'':'Provenance details unavailable or not verified. '}Recorded merge decision, not verified actor identity.`));
     detail.append(el('p',`PR-head CI: ${ciText(pr.ci)} (commit ${pr.headSha.slice(0,10)}). This is historical, pre-merge evidence.`));
     detail.append(el('p',`Post-merge main CI: ${mergedLabel} (merge commit ${mergedCi.sha?.slice(0,10)||'unavailable'}). Checked independently; unknown is not a failure or a pass.`));
     if(deployment||runtime) {
@@ -198,7 +204,7 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
 export function renderPulls(container,pulls,{onMerge,onCodex,onCI,askedCodex=()=>false}={}) {
   const expanded=new Set([...container.querySelectorAll('details[open]')].map(n=>n.dataset.number));
   container.replaceChildren();
-  const headings=el('div','','pr-summary list-head');for(const title of ['PR','Merge','PR CI','Post-merge','Experiment','Codex','#Reviews','#Commits','#P1','#P2']) headings.append(el('span',title));headings.setAttribute('aria-hidden','true');container.append(headings);
+  const headings=el('div','','pr-summary list-head');for(const title of ['PR','Merge','Merged by','PR CI','Post-merge','Experiment','Codex','#Reviews','#Commits','#P1','#P2']) headings.append(el('span',title));headings.setAttribute('aria-hidden','true');container.append(headings);
   for(const pr of pulls) container.append(renderPull(pr,{open:expanded.has(String(pr.number)),onMerge,onCodex,onCI,askedCodex:kind=>askedCodex(kind,pr)}));
   if(!pulls.length) container.append(el('p','No pull requests found.'));
 }
