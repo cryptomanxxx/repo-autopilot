@@ -1,5 +1,5 @@
 import {mergeOriginStats} from './merge-origin.js';
-import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,link} from './dashboard-view.js?v=merge-origin-v1';
+import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,link} from './dashboard-view.js?v=merge-origin-column-v3';
 
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
