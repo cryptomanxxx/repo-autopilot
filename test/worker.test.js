@@ -574,7 +574,7 @@ test('chat answers from repository files and opens a pull request on request',as
   calls.length=0;
   const merged=await merge();
   assert.deepEqual(await merged.json(),{merged:true});
-  assert.deepEqual(JSON.parse(calls.find(c=>c.method==='PUT').options.body),{sha:'b'.repeat(40),merge_method:'squash',commit_title:'New title (#7)'},'merged exactly at the head that was shown');
+  assert.deepEqual(JSON.parse(calls.find(c=>c.method==='PUT').options.body),{sha:'b'.repeat(40),merge_method:'squash',commit_title:'New title (#7)',commit_message:'Repo-Autopilot-Merge-Origin-v1: human-approved owner/repo#7 '+ 'b'.repeat(40)},'merged exactly at the head that was shown');
   assert.ok(calls.some(c=>c.method==='DELETE'&&c.url.endsWith('/git/refs/heads/autopilot/chat-abc-2')),'the chat branch is removed');
   store.sql.exec('UPDATE messages SET pr_url = NULL');calls.length=0;
   assert.equal((await merge()).status,200);
@@ -716,6 +716,7 @@ test('dashboard API serves live GitHub data per pull request and caches it brief
     if(path.startsWith('/actions/runs')) return ok({workflow_runs:[{id:5,run_number:12,name:'CI',display_title:'Fix',status:'completed',conclusion:'success',head_branch:'main',head_sha:'a',html_url:'https://github.com/owner/repo/actions/runs/5',updated_at:'2026-10-01T00:00:00Z'}]});
     const single=/^\/pulls\/(\d+)$/.exec(path);
     if(single) return ok(pulls[Number(single[1])-1]);
+    if(path===`/commits/${'a'.repeat(40)}`)return ok({sha:'a'.repeat(40),commit:{message:`PR #2\n\nRepo-Autopilot-Merge-Origin-v1: autonomous-ai owner/repo#2 ${'2'.repeat(40)}`}});
     if(/\/check-runs/.test(path)) return ok({total_count:1,check_runs:[{name:'test',status:'completed',conclusion:'success'}]});
     if(/\/status\?/.test(path)) return ok({statuses:[]});
     return ok([]);
@@ -752,8 +753,12 @@ test('dashboard API serves live GitHub data per pull request and caches it brief
   calls.length=0;time+=61000;await get('/api/dashboard');
   assert.equal(repoCalls().length,3,'cached data expires after a minute');
   calls.length=0;
-  await get('/api/dashboard/pulls/2?updated=x');time+=600000;await get('/api/dashboard/pulls/2?updated=x');
-  assert.ok(repoCalls().length>0&&repoCalls().length<=10);
+  const merged=await (await get('/api/dashboard/pulls/2?updated=x')).json();
+  assert.equal(merged.mergeOrigin,'autonomous-ai');assert.equal(merged.mergeOriginAvailable,true);
+  assert.equal(repoCalls().filter(c=>c.url.endsWith(`/commits/${'a'.repeat(40)}`)).length,1,'one merge-commit provenance read');
+  assert.ok(repoCalls().length>0&&repoCalls().length<=11,'merged PR budget includes exactly one additional provenance read');
+  const cachedCalls=repoCalls().length;time+=600000;await get('/api/dashboard/pulls/2?updated=x');
+  assert.equal(repoCalls().length,cachedCalls,'no additional reads for the cached merged PR');
   const before=repoCalls().length;await get('/api/dashboard/pulls/2?updated=x');
   assert.equal(repoCalls().length,before,'merged pull requests stay cached for longer');
   for(const path of ['/api/dashboard/pulls/0','/api/dashboard/pulls/abc','/api/dashboard/other']) assert.equal((await get(path)).status,404,path);
@@ -779,6 +784,10 @@ test('dashboard API serves live GitHub data per pull request and caches it brief
   assert.ok(store.getCache('pull:owner/repo:2:merge-error'));
   time+=31000;
   assert.equal(store.getCache('pull:owner/repo:2:merge-error'),null,'unavailable post-merge CI is retried after 30 seconds');
+  const originFlaky=async(url,options)=>url.endsWith(`/commits/${'a'.repeat(40)}`)?new Response('{}',{status:503}):fetchImpl(url,options);
+  const originPartial=await (await handle(request('/api/dashboard/pulls/2?updated=origin-error',{cookie:auth.cookie}),env,{fetchImpl:originFlaky,now:()=>time})).json();
+  assert.equal(originPartial.state,'merged');assert.equal(originPartial.mergeOrigin,'unknown');assert.equal(originPartial.mergeOriginAvailable,false);assert.equal(originPartial.postMergeCi.available,true);
+  assert.ok(store.getCache('pull:owner/repo:2:origin-error'));time+=31000;assert.equal(store.getCache('pull:owner/repo:2:origin-error'),null,'unavailable provenance is retried after 30 seconds');
   const limited=async(url,options)=>url.includes('/actions/runs')||url.endsWith('/repos/owner/repo')?new Response('{}',{status:429}):fetchImpl(url,options);
   assert.equal((await handle(request('/api/dashboard?fresh=1',{cookie:auth.cookie}),env,{fetchImpl:limited,now:()=>time})).status,429,'rate limits keep their status');
   calls.length=0;

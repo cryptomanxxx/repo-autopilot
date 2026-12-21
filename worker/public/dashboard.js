@@ -1,4 +1,5 @@
-import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,link} from './dashboard-view.js?v=codex-prefix-evidence';
+import {mergeOriginStats} from './merge-origin.js';
+import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,link} from './dashboard-view.js?v=merge-origin-v1';
 
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
 import {initCapacity,updateCapacityObservation,clearCapacityScenario} from './capacity-view.js?v=scope-113';
@@ -225,6 +226,7 @@ export function startDashboard(request,{isVisible,selected}) {
   $('research-plan-refresh').onclick=()=>loadResearchPlan();
   $('research-plan-more').onclick=()=>loadResearchPlan({more:true});
   $('activity-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
+  $('merge-stats-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
   $('research-period').onchange=()=>showResearch();
   $('copy-mcp').onclick=async()=>{try {await navigator.clipboard.writeText($('mcp-url').textContent);status('Connector address copied.');} catch {status('Select the address and copy it.');}};
   // A load already running finishes first; the larger list is loaded right after it.
@@ -261,6 +263,18 @@ export function showResearch({ageOnly=false}={}) {
     drawActivity();
     if(!ageOnly&&!loading&&!researchSnapshot&&!researchError&&repository())loadDashboard({research:true});
   }
+  if(!$('research-panel-merge-stats').hidden){
+    const target=$('merge-stats-results');
+    $('merge-stats-refresh').disabled=loading;
+    if(researchSnapshot?.repository?.toLowerCase()===repository().toLowerCase()){
+      const totals=mergeOriginStats(researchSnapshot.details);
+      target.replaceChildren(el('p',`Merged: ${totals.merged} · 🤖 AI: ${totals.ai} · 👤 Human-approved: ${totals.human} · Unknown origin: ${totals.unknown}`),el('p',`Sample: ${researchSnapshot.details.length} PRs; ${totals.unavailable} unavailable details. Loaded ${researchSnapshot.overview.fetchedAt}.`,'muted small'));
+      if(researchSnapshot.invalidated||researchSnapshot.failed)target.append(el('p','Earlier snapshot — refresh recommended.','muted small'));
+    }else{
+      target.textContent=loading?'Loading sample…':researchError?'Sample unavailable; refresh to retry.':'No sample loaded.';
+      if(!ageOnly&&!loading&&!researchError&&repository())loadDashboard({research:true});
+    }
+  }
   if(ageOnly&&researchSnapshot) {
     // Update staleness without replacing an expanded table or moving keyboard focus.
     const age=Date.now()-Date.parse(researchSnapshot.overview.fetchedAt);
@@ -285,7 +299,7 @@ export function clearResearch() {
   planPageError='';planPending=null;planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('activity-results').replaceChildren();$('activity-status').textContent='';
-  $('research-results').replaceChildren();$('research-status').textContent='';
+  $('research-results').replaceChildren();$('research-status').textContent='';$('merge-stats-results').replaceChildren();$('merge-stats-refresh').disabled=false;
   resetResearchPlanView($('research-plan-results'));$('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
   $('research-plan-page-message').textContent='';$('research-plan-more').hidden=true;
 }

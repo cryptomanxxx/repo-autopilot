@@ -1,3 +1,4 @@
+import {readMergeOrigin} from '../worker/public/merge-origin.js';
 import {codexStatus} from './codex.js';
 import {reviewProgress, mergeReadiness} from './progress.js';
 export function repositoryName(value) {
@@ -132,8 +133,8 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
     const warnings = runs.error ? [`GitHub Actions runs are unavailable: ${runs.error.message}`] : [];
     return {repo, repository:metadata.full_name, url:metadata.html_url, fetchedAt:new Date().toISOString(), autonomy:false, scope:`${pullLimit} most recently updated PRs; ${runLimit} recent workflow runs. Review lists are limited to 100 entries. CI is informational, not merge eligibility.`, warnings, pulls, workflows:(runs.workflow_runs || []).map(r => ({id:r.id, runNumber:r.run_number, name:r.name, title:r.display_title, status:r.status, conclusion:r.conclusion, branch:r.head_branch, sha:r.head_sha, url:r.html_url, updatedAt:r.updated_at}))};
   }
-  // Reviews, comments, checks, Codex state and merge readiness of one listed pull request: at most nine
-  // requests. An open pull request is fetched again afterwards: that catches pushes made while loading and
+  // Reviews, comments, checks and Codex state use bounded requests. A merged PR adds one
+  // exact merge-commit read plus separate post-merge CI evidence. An open PR is fetched again to catch pushes and
   // gives GitHub time to compute its mergeability.
   async function pullDetails(repo, listed) {
     const root = `/repos/${repo}`, warnings = [];
@@ -141,7 +142,7 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
     let verification={complete:false}, changed=false;
     let details = {ci: 'unknown', reviews: [], codexComments: [], detailError: null, codex: {state:'unknown',label:'Codex: details unavailable'}, progress:{reviewCount:null,updatesAfterReview:null,currentCompleted:false}, checksComplete:false};
     // Post-merge CI is a separate commit and must never be mixed into PR-head merge readiness.
-    let postMergeCi = {state:'unknown',sha:null,complete:false,available:false}, postMergeExperiments, postMergeDeployment, postMergeRuntime;
+    let postMergeCi = {state:'unknown',sha:null,complete:false,available:false}, postMergeExperiments, postMergeDeployment, postMergeRuntime, mergeOrigin='unknown', mergeOriginAvailable=false;
     // Limit concurrency and API cost; detail errors are visible, never treated as approval.
     try {
       const [reviews, comments, inline, checks, status, reactions, commits] = await Promise.all([get(`${root}/pulls/${pr.number}/reviews?per_page=100`), get(`${root}/issues/${pr.number}/comments?per_page=100`), get(`${root}/pulls/${pr.number}/comments?per_page=100`), get(`${root}/commits/${pr.head.sha}/check-runs?per_page=100`), get(`${root}/commits/${pr.head.sha}/status?per_page=100`), get(`${root}/issues/${pr.number}/reactions?per_page=100`), get(`${root}/pulls/${pr.number}/commits?per_page=100`)]);
@@ -169,6 +170,13 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
     // remains UNKNOWN; it must not turn into a green post-merge badge.
     if(pr.merged_at && /^[0-9a-f]{40}$/i.test(pr.merge_commit_sha || '')) {
       const sha=pr.merge_commit_sha;
+      // The exact GitHub merge commit is the evidence source, not PR author or title.
+      try {
+        const commit=await get(`${root}/commits/${sha}`);
+        mergeOriginAvailable=commit?.sha===sha && typeof commit?.commit?.message==='string';
+        mergeOrigin=readMergeOrigin({repository:repo,number:pr.number,head:pr.head.sha,mergeSha:sha,commit});
+      } catch(error) {if(error.status===401) throw error;}
+      if(!mergeOriginAvailable)warnings.push(`PR #${pr.number}: merge origin unavailable.`);
       postMergeCi={state:'unknown',sha,complete:false,available:false};
       try {
         if(repo.toLowerCase()===DEBATT_AI_REPO&&pr.base?.ref==='main') {
@@ -212,7 +220,7 @@ export function createGitHub({token, fetchImpl = fetch, pullLimit = 10, runLimit
       item.resolved=thread?thread.resolved:null;item.outdated=thread?thread.outdated===true:null;
     }
     const readiness=mergeReadiness(pr,{ci:details.ci,codex:details.codex,checksComplete:details.checksComplete,verification});
-    return {warnings, changed, item:{readiness,number:pr.number, title:pr.title, url:pr.html_url, state:pr.merged_at ? 'merged' : pr.state, draft:pr.draft, headSha:pr.head.sha, baseRef:pr.base?.ref, openedAt:pr.created_at, updatedAt:pr.updated_at, mergedAt:pr.merged_at, postMergeCi, ...(postMergeExperiments?{postMergeExperiments}:{}), ...(postMergeDeployment?{postMergeDeployment,postMergeRuntime}:{}), ...details}};
+    return {warnings, changed, item:{readiness,number:pr.number, title:pr.title, url:pr.html_url, state:pr.merged_at ? 'merged' : pr.state, draft:pr.draft, headSha:pr.head.sha, baseRef:pr.base?.ref, openedAt:pr.created_at, updatedAt:pr.updated_at, mergedAt:pr.merged_at, mergeOrigin, mergeOriginAvailable:pr.merged_at?mergeOriginAvailable:null, postMergeCi, ...(postMergeExperiments?{postMergeExperiments}:{}), ...(postMergeDeployment?{postMergeDeployment,postMergeRuntime}:{}), ...details}};
   }
   // The end of a GitHub Actions job's log. GitHub answers with a redirect to a signed download address,
   // which is read without the token and, where the store allows it, only from its last bytes.

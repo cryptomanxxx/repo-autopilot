@@ -1,3 +1,4 @@
+import {mergeOriginTrailer} from '../public/merge-origin.js';
 import {validateForumDraft} from './ars-forum-store.js';
 import {observationRuntimeDiagnostic} from './agent-observation-runtime.js';
 import {readJournalActivity} from './symphony-journal-bridge.js';
@@ -492,6 +493,7 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
   let cached=fresh?null:await store.getCache(key);
   if(repo===ASTRONOMY_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==ASTRONOMY_POST_MERGE_SCOPE) cached=null;
   if(repo===DEBATT_AI_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE) cached=null;
+  if(number&&cached?.state==='merged'&&typeof cached.mergeOriginAvailable!=='boolean') cached=null;
   if(cached?.refused) throw new UserError(cached.refused.status,cached.refused.message);
   if(cached||cachedOnly) return cached;
   const load=await store.startDashboardLoad(repository);
@@ -523,7 +525,7 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
     !['success','failure'].includes(value.postMergeCi.state)||!value.postMergeExperiments?.complete||
     value.postMergeExperiments.runs.some(run=>!['success','failure'].includes(run.state))
   );
-  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available ? ERROR_CACHE_MS : !unsettledAstronomy&&value.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
+  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available || value.state==='merged'&&value.mergeOriginAvailable===false ? ERROR_CACHE_MS : !unsettledAstronomy&&value.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
   return value;
 }
 
@@ -750,7 +752,7 @@ async function mergePullRequest(body,{store,github,access}) {
     const confirmed=Array.isArray(body.confirmed)?body.confirmed:[];
     const unconfirmed=item.readiness.state==='ready'?[]:item.readiness.reasons.filter(reason=>!confirmed.includes(reason));
     if(unconfirmed.length) await refuse(`PR #${number}'s status changed: ${unconfirmed.join('; ')}. Check it again before merging.`);
-    try {await client.api(`pulls/${number}/merge`,{method:'PUT',body:{sha:body.sha,merge_method:'squash',commit_title:`${pull.title} (#${number})`}});}
+    try {await client.api(`pulls/${number}/merge`,{method:'PUT',body:{sha:body.sha,merge_method:'squash',commit_title:`${pull.title} (#${number})`,commit_message:mergeOriginTrailer({repository,number,head:body.sha,mode:'human-approved'})}});}
     catch(error) {
       if(!(error instanceof GitHubError)) throw error;
       if(error.status===405) await refuse(`GitHub cannot merge PR #${number} yet: required checks, reviews or branch rules are not satisfied, or it has conflicts.`);
