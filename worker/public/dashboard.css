@@ -36,11 +36,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .review-flow .flow-findings:before{background:#ffbf80}
 
 /* The dashboard's main container is at most 1180px (including padding).
-   Flexible tracks keep all ten columns and Details visible within that width;
+   Flexible tracks keep all eleven columns and Details visible within that width;
    no fixed minimum row width that would force a sideways swipe on tablets. */
 #pulls{container-type:inline-size}
 @media(min-width:851px){
-  .pr-summary{min-width:0;grid-template-columns:minmax(0,3.3fr) minmax(0,1.08fr) minmax(0,.82fr) minmax(0,1.37fr) minmax(0,.92fr) minmax(0,1.35fr) minmax(0,.63fr) minmax(0,.67fr) minmax(0,.36fr) minmax(0,.36fr);gap:8px;padding:16px 60px 16px 14px}
+  .pr-summary{min-width:0;grid-template-columns:minmax(0,3fr) minmax(0,.92fr) minmax(0,.96fr) minmax(0,.82fr) minmax(0,1.26fr) minmax(0,.82fr) minmax(0,1.25fr) minmax(0,.63fr) minmax(0,.67fr) minmax(0,.36fr) minmax(0,.36fr);gap:8px;padding:16px 60px 16px 14px}
   .pr-summary>.list-cell:not(.pr-title){text-align:center;align-items:center}
   .pr-summary>.list-cell>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
   .pr-summary.list-head>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
@@ -49,7 +49,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* A narrow parent may occur even at a wide viewport (embedded dashboard,
    split screen). Use the same labelled card layout as phones instead of
    squeezing or hiding P1/P2. The viewport fallback above remains intact. */
-@container(max-width:850px){
+@container(max-width:950px){
   .pr-summary{min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;align-items:start;padding:14px 12px}
   .pr-summary>.pr-title.list-cell{grid-column:1/-1;padding-right:56px}
   .pr-summary>.list-cell:not(.pr-title){text-align:left;align-items:flex-start}
@@ -76,5 +76,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 /* Stack independent status signals in the existing column, preserving P1/P2. */
 .pr-summary .post-merge-summary .cell-label{display:block}
+.merge-origin.origin-ai{color:#d5a6ff}.merge-origin.origin-human{color:#9fc0ff}
 .post-merge-summary .post-merge-sub{align-items:inherit;text-align:inherit;gap:2px;max-width:100%;width:100%;border-top:1px solid #2a3c55;padding-top:4px}
 .post-merge-summary .ci-unknown{color:#a8b7cc}
