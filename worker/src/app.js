@@ -493,6 +493,7 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
   let cached=fresh?null:await store.getCache(key);
   if(repo===ASTRONOMY_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==ASTRONOMY_POST_MERGE_SCOPE) cached=null;
   if(repo===DEBATT_AI_REPO&&cached?.state==='merged'&&cached.baseRef==='main'&&cached.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE) cached=null;
+  if(number&&cached?.state==='merged'&&typeof cached.mergeOriginAvailable!=='boolean') cached=null;
   if(cached?.refused) throw new UserError(cached.refused.status,cached.refused.message);
   if(cached||cachedOnly) return cached;
   const load=await store.startDashboardLoad(repository);
@@ -524,7 +525,7 @@ export async function dashboardData({store,token,fetchImpl,repository,number=nul
     !['success','failure'].includes(value.postMergeCi.state)||!value.postMergeExperiments?.complete||
     value.postMergeExperiments.runs.some(run=>!['success','failure'].includes(run.state))
   );
-  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available ? ERROR_CACHE_MS : !unsettledAstronomy&&value.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
+  if(!changed) await store.setDashboardCache(key,value,value.detailError || value.postMergeCi?.sha && !value.postMergeCi.available || value.state==='merged'&&value.mergeOriginAvailable===false ? ERROR_CACHE_MS : !unsettledAstronomy&&value.postMergeCi?.scope!==DEBATT_AI_POST_MERGE_SCOPE&&number&&value.state!=='open'&&value.unresolvedThreads!==null ? CLOSED_CACHE_MS : OPEN_CACHE_MS,{repository,...load,pull:number?{number,sha:value.headSha,mergeSha:value.postMergeCi?.sha||null}:null});
   return value;
 }
 

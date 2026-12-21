@@ -24,10 +24,11 @@ export function mergeOriginStats(rows){
   for(const row of rows||[]){
     if(!Number.isSafeInteger(row?.number)||seen.has(row.number))continue;
     seen.add(row.number);
-    if(row.state!=='merged'){if(row.detailError||!row.state)result.unavailable++;continue;}
+    if(row.detailError||!row.state||(row.state==='merged'&&row.mergeOriginAvailable!==true))result.unavailable++;
+    if(row.state!=='merged')continue;
     result.merged++;
-    if(row.mergeOrigin==='autonomous-ai')result.ai++;
-    else if(row.mergeOrigin==='human-approved')result.human++;
+    if(row.mergeOriginAvailable===true&&row.mergeOrigin==='autonomous-ai')result.ai++;
+    else if(row.mergeOriginAvailable===true&&row.mergeOrigin==='human-approved')result.human++;
     else result.unknown++;
   }
   return result;
