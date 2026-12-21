@@ -1,3 +1,4 @@
+import {mergeOriginLabel} from './merge-origin.js';
 // Dashboard rendering for the Repo Autopilot app.
 // It only builds DOM nodes from dashboard data and never fetches anything itself.
 export function el(tag,text,className) {const node=document.createElement(tag);node.textContent=text;if(className) node.className=className;return node;}
@@ -144,7 +145,7 @@ export function renderPull(pr,{open=false,onMerge,onCodex,onCI,askedCodex=()=>fa
   if(deployment||runtime) {
     mainCell.append(cell('Deployment',postMergeLabel(deployment),`post-merge-sub ci-${deployment?.state||'unknown'}`),cell('Runtime Health',postMergeLabel(runtime),`post-merge-sub ci-${runtime?.state||'unknown'}`));
   }
-  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),mainCell,cell('Experiment',experimentLabel,`ci-${experimentState}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
+  summary.append(cell('PR',`#${pr.number} ${pr.title}`,'pr-title'),cell('Merge',pr.state==='merged'?`${pr.readiness.label} · ${mergeOriginLabel(pr.mergeOrigin)}`:pr.readiness.label,`readiness-${pr.readiness.state}`),cell('PR CI',ciText(pr.ci),`ci-${pr.ci}`),mainCell,cell('Experiment',experimentLabel,`ci-${experimentState}`),cell('Codex',codexText,`codex-${pr.codex.state==='clear'?(headEvidence.state==='prefix-clear'?'clear':headEvidence.state):pr.codex.state}`),cell('Reviews',progress.reviewCount===null?'?':`≥${progress.reviewCount}`),cell('Commits',String(progress.updatesAfterReview??'?')),cell('P1',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p1}`:'?'),cell('P2',progress.findings?`${progress.findings.incomplete?'≥':''}${progress.findings.p2}`:'?'));
   summary.append(el('span','Details','expand-label'));
   node.append(summary);
   const detail=el('div','','pr-detail');

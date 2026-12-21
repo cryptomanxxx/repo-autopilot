@@ -574,7 +574,7 @@ test('chat answers from repository files and opens a pull request on request',as
   calls.length=0;
   const merged=await merge();
   assert.deepEqual(await merged.json(),{merged:true});
-  assert.deepEqual(JSON.parse(calls.find(c=>c.method==='PUT').options.body),{sha:'b'.repeat(40),merge_method:'squash',commit_title:'New title (#7)'},'merged exactly at the head that was shown');
+  assert.deepEqual(JSON.parse(calls.find(c=>c.method==='PUT').options.body),{sha:'b'.repeat(40),merge_method:'squash',commit_title:'New title (#7)',commit_message:'Repo-Autopilot-Merge-Origin-v1: human-approved owner/repo#7 '+ 'b'.repeat(40)},'merged exactly at the head that was shown');
   assert.ok(calls.some(c=>c.method==='DELETE'&&c.url.endsWith('/git/refs/heads/autopilot/chat-abc-2')),'the chat branch is removed');
   store.sql.exec('UPDATE messages SET pr_url = NULL');calls.length=0;
   assert.equal((await merge()).status,200);

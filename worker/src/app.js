@@ -1,3 +1,4 @@
+import {mergeOriginTrailer} from '../public/merge-origin.js';
 import {validateForumDraft} from './ars-forum-store.js';
 import {observationRuntimeDiagnostic} from './agent-observation-runtime.js';
 import {readJournalActivity} from './symphony-journal-bridge.js';
@@ -750,7 +751,7 @@ async function mergePullRequest(body,{store,github,access}) {
     const confirmed=Array.isArray(body.confirmed)?body.confirmed:[];
     const unconfirmed=item.readiness.state==='ready'?[]:item.readiness.reasons.filter(reason=>!confirmed.includes(reason));
     if(unconfirmed.length) await refuse(`PR #${number}'s status changed: ${unconfirmed.join('; ')}. Check it again before merging.`);
-    try {await client.api(`pulls/${number}/merge`,{method:'PUT',body:{sha:body.sha,merge_method:'squash',commit_title:`${pull.title} (#${number})`}});}
+    try {await client.api(`pulls/${number}/merge`,{method:'PUT',body:{sha:body.sha,merge_method:'squash',commit_title:`${pull.title} (#${number})`,commit_message:mergeOriginTrailer({repository,number,head:body.sha,mode:'human-approved'})}});}
     catch(error) {
       if(!(error instanceof GitHubError)) throw error;
       if(error.status===405) await refuse(`GitHub cannot merge PR #${number} yet: required checks, reviews or branch rules are not satisfied, or it has conflicts.`);

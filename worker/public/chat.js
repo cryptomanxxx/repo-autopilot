@@ -1,11 +1,11 @@
 import {renderAgents} from './ars-agents-view.js';
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
-import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=merged-discovery';
+import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=merge-origin-v1';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=balanced-allocation';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
-import {initResearchTabs} from './research-tabs.js?v=ars-agents-tab';
+import {initResearchTabs} from './research-tabs.js?v=merge-origin-v1';
 import {initForum,clearForum,refreshForum} from './ars-forum.js?v=threads-02f';
 import {updateRepositoryLink} from './repository-link.js';
 const state={agent:'',agents:[],agentId:null,models:{},modelId:'',csrf:'',conversation:null,image:null,busy:false,previewUrl:null,imageSelection:0,preparing:false,tab:null,repository:'',home:'',login:'',model:'',deployed:null,conversationRequest:0};
@@ -467,7 +467,7 @@ try {
     }
     fillRepos(repositories);
     $('logout').hidden=false;$('tabs').hidden=false;$('repo-bar').hidden=false;
-    const cloudTabs=initResearchTabs({onChange:(next,previous)=>{clearForum();clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {if(!(previous==='symphony'&&next==='agents'))resetSymphonySession({preserveAllocation:true});clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity')showResearch();if(next==='forum')refreshForum();if(next==='agents')renderAgents($('ars-agent-catalogue'));}});
+    const cloudTabs=initResearchTabs({onChange:(next,previous)=>{clearForum();clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {if(!(previous==='symphony'&&next==='agents'))resetSymphonySession({preserveAllocation:true});clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity'||next==='merge-stats')showResearch();if(next==='forum')refreshForum();if(next==='agents')renderAgents($('ars-agent-catalogue'));}});
     initForum({api,selected:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='forum'});
     initCloudSimulation({repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initCloudStatus({api,repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
