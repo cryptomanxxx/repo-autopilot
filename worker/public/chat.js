@@ -1,11 +1,11 @@
 import {renderAgents} from './ars-agents-view.js';
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
-import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=merge-origin-v1';
+import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,showMergeStatistics,clearResearch} from './dashboard.js?v=merge-stats-tab-v2';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=balanced-allocation';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
-import {initResearchTabs} from './research-tabs.js?v=merge-origin-v1';
+import {initResearchTabs} from './research-tabs.js?v=merge-stats-tab-v2';
 import {initForum,clearForum,refreshForum} from './ars-forum.js?v=threads-02f';
 import {updateRepositoryLink} from './repository-link.js';
 const state={agent:'',agents:[],agentId:null,models:{},modelId:'',csrf:'',conversation:null,image:null,busy:false,previewUrl:null,imageSelection:0,preparing:false,tab:null,repository:'',home:'',login:'',model:'',deployed:null,conversationRequest:0};
@@ -48,11 +48,11 @@ async function chatStream(body,onStep,onDelta=()=>{}) {
 }
 
 function showSignedOut(message) {
-  $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;$('research-view').hidden=true;clearResearch();clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
-  for(const id of ['tabs','chat','dashboard-view','research-view','repo-bar']) $(id).hidden=true;
+  $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;$('research-view').hidden=true;$('merge-stats-view').hidden=true;clearResearch();clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
+  for(const id of ['tabs','chat','dashboard-view','research-view','merge-stats-view','repo-bar']) $(id).hidden=true;
 }
 
-// The address keeps the open tab: #dashboard, #pr-<number>, #chat and #chat/<conversation>.
+// The address keeps the open tab: #dashboard, #pr-<number>, #chat, #chat/<conversation>, #research and #merge-stats.
 function chatHash() {return state.conversation?`#chat/${state.conversation}`:'#chat';}
 function showTab(tab,{hash}={}) {
   if(state.tab==='research'&&tab!=='research'){clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();}
@@ -60,11 +60,12 @@ function showTab(tab,{hash}={}) {
   clearCloudSimulation();clearCloudStatus();
   if(tab==='research')refreshSafety();
   try {localStorage.setItem('autopilot-tab',tab);} catch {}
-  for(const [name,panel] of [['dashboard','dashboard-view'],['chat','chat'],['research','research-view']]) {
+  for(const [name,panel] of [['dashboard','dashboard-view'],['chat','chat'],['research','research-view'],['merge-stats','merge-stats-view']]) {
     $(panel).hidden=name!==tab;$(`tab-${name}`).setAttribute('aria-selected',String(name===tab));
   }
-  history.replaceState(null,'',hash??(tab==='chat'?chatHash():tab==='research'?'#research':'#dashboard'));
+  history.replaceState(null,'',hash??(tab==='chat'?chatHash():tab==='research'?'#research':tab==='merge-stats'?'#merge-stats':'#dashboard'));
   if(tab==='dashboard') showDashboard();
+  if(tab==='merge-stats') showMergeStatistics();
   if(tab==='research'){showResearch();refreshForum();}
 }
 function followPull(url) {
@@ -422,11 +423,12 @@ const signInProblem=SIGN_IN_PROBLEMS[new URLSearchParams(location.search).get('s
 // A link from the connector names the repository of the pull request it opens (?repo=owner/name#pr-12).
 // One opened while signed out is kept for this tab through the sign-in, which returns to "/".
 let linked={repo:new URLSearchParams(location.search).get('repo'),hash:location.hash};
-const LINK_KEY='autopilot-link',LINKED_HASH=/^#(?:pr-\d+|dashboard|research)$/;
+const LINK_KEY='autopilot-link',LINKED_HASH=/^#(?:pr-\d+|dashboard|research|merge-stats)$/;
 if(location.search) history.replaceState(null,'',location.pathname+location.hash);
 $('tab-dashboard').onclick=()=>showTab('dashboard');
 $('tab-chat').onclick=()=>showTab('chat');
 $('tab-research').onclick=()=>showTab('research');
+$('tab-merge-stats').onclick=()=>showTab('merge-stats');
 $('repo-picker').onchange=()=>{if(state.busy) $('repo-picker').value=state.repository;else selectRepository($('repo-picker').value);};
 $('repo-reload').onclick=async()=>{
   setBusy(true);status('Reloading repositories…');
@@ -467,7 +469,7 @@ try {
     }
     fillRepos(repositories);
     $('logout').hidden=false;$('tabs').hidden=false;$('repo-bar').hidden=false;
-    const cloudTabs=initResearchTabs({onChange:(next,previous)=>{clearForum();clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {if(!(previous==='symphony'&&next==='agents'))resetSymphonySession({preserveAllocation:true});clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity'||next==='merge-stats')showResearch();if(next==='forum')refreshForum();if(next==='agents')renderAgents($('ars-agent-catalogue'));}});
+    const cloudTabs=initResearchTabs({onChange:(next,previous)=>{clearForum();clearCloudSimulation();clearCloudStatus();if(next==='symphony')refreshSymphony();else {if(!(previous==='symphony'&&next==='agents'))resetSymphonySession({preserveAllocation:true});clearSymphonyProbe();}if(next==='safety')refreshSafety();if(next==='plan'||next==='activity')showResearch();if(next==='forum')refreshForum();if(next==='agents')renderAgents($('ars-agent-catalogue'));}});
     initForum({api,selected:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='forum'});
     initCloudSimulation({repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
     initCloudStatus({api,repository:()=>state.repository,isActive:()=>state.tab==='research'&&cloudTabs.current()==='cloud'});
@@ -478,7 +480,7 @@ try {
     // Older chat links used #<conversation>; they still open the chat.
     const hash=location.hash,conversation=/^#(?:chat\/)?([0-9a-f]{32})$/.exec(hash)?.[1]||null,pull=/^#pr-([1-9]\d{0,8})$/.exec(hash)?.[1];
     let saved=null;try {saved=localStorage.getItem('autopilot-tab');} catch {}
-    const tab=conversation||hash==='#chat'?'chat':pull||hash==='#dashboard'?'dashboard':hash==='#research'?'research':saved==='research'?'research':saved==='chat'?'chat':'dashboard';
+    const tab=conversation||hash==='#chat'?'chat':pull||hash==='#dashboard'?'dashboard':hash==='#research'?'research':hash==='#merge-stats'?'merge-stats':saved==='merge-stats'?'merge-stats':saved==='research'?'research':saved==='chat'?'chat':'dashboard';
     state.tab=tab;
     // The dashboard starts loading at once instead of waiting for the conversation list.
     const chat=openConversation(conversation);
