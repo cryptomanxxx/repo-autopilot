@@ -167,3 +167,16 @@
 #research-panel-plan .rp-progress-history[data-expanded=true]{max-height:264px;overflow-y:auto;overscroll-behavior:contain}
 #research-panel-plan .rp-network-position.rp-node-card .rp-progress-history{flex:0 1 auto;min-height:0;overflow-y:auto}
 #research-panel-plan .rp-network-position.rp-node-card .rp-node{flex:1 0 64px}
+
+/* Merge History reuses Activity Stream tones and row layout, with wrapping PR titles. */
+.merge-history-filters{display:flex;flex-wrap:wrap;gap:12px}
+.merge-history-filters label{min-width:0;flex-wrap:wrap}
+.merge-history-filters select{max-width:100%;min-width:0}
+#merge-history-summary{padding:10px 0;margin-bottom:0}
+#merge-history-errors:empty{display:none}
+.merge-history-day{color:#c5cfdf;font-weight:600;font-size:13px;margin:12px 0 3px}
+.merge-history-row{grid-template-columns: max-content minmax(0,1fr) minmax(105px,auto);padding:10px 12px;gap:12px}
+.merge-history-detail{display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.merge-history-detail .activity-ref{white-space:normal;overflow-wrap:anywhere}
+.merge-history-origin{text-align:right;font-size:12px}
+@media(max-width:600px){.merge-history-row{grid-template-columns:max-content minmax(0,1fr);gap:6px;padding:8px}.merge-history-origin{grid-column:2;text-align:left}}
