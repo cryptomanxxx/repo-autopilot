@@ -1,9 +1,9 @@
-import {initMergeHistory,showMergeHistory,clearMergeHistory} from './merge-history.js?v=1';
+import {initMergeHistory,showMergeHistory,clearMergeHistory} from './merge-history.js?v=shared-stats-v2';
 import {initAllRepos,clearAllRepos,allReposActive} from './all-repos.js?v=2';
 import {renderAgents} from './ars-agents-view.js';
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
-import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,showMergeStatistics,clearResearch} from './dashboard.js?v=merge-origin-column-v3';
+import {startDashboard,showDashboard,showPull,setRepository,dashboardNotice,showResearch,clearResearch} from './dashboard.js?v=shared-merge-stats-v2';
 import {initDare,clearDare} from './dare-view.js?v=scope-113';
 import {initSymphony,clearSymphony,refreshSymphony,resetSymphonySession,clearSymphonyProbe} from './symphony-view.js?v=balanced-allocation';
 import {initSafety,clearSafety,refreshSafety} from './safety-view.js?v=scope-113';
@@ -59,7 +59,7 @@ function showSignedOut(message) {
 function chatHash() {return state.conversation?`#chat/${state.conversation}`:'#chat';}
 function showTab(tab,{hash}={}) {
   if(state.tab==='research'&&tab!=='research'){clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();}
-  if(state.tab==='merge-history'&&tab!=='merge-history')clearMergeHistory();
+  if(['merge-history','merge-stats'].includes(state.tab)&&!['merge-history','merge-stats'].includes(tab))clearMergeHistory();
   state.tab=tab;
   clearCloudSimulation();clearCloudStatus();
   if(tab==='research')refreshSafety();
@@ -70,8 +70,7 @@ function showTab(tab,{hash}={}) {
   history.replaceState(null,'',hash??(tab==='chat'?chatHash():tab==='research'?'#research':tab==='merge-stats'?'#merge-stats':tab==='merge-history'?'#merge-history':'#dashboard'));
   if(tab!=='dashboard')clearAllRepos();
   if(tab==='dashboard'&&!allReposActive()) showDashboard();
-  if(tab==='merge-stats') showMergeStatistics();
-  if(tab==='merge-history') showMergeHistory();
+  if(tab==='merge-stats'||tab==='merge-history') showMergeHistory();
   if(tab==='research'){showResearch();refreshForum();}
 }
 function followPull(url) {
@@ -443,7 +442,7 @@ $('repo-reload').onclick=async()=>{
   let repositories=null;
   try {repositories=await loadRepos(true);status('');} catch(error) {status(error.message);}
   finally {setBusy(false);}
-  if(repositories) {fillRepos(repositories);if(allReposActive()) $('all-repos-refresh').click();if(state.tab==='merge-history'){clearMergeHistory();showMergeHistory();}}
+  if(repositories) {fillRepos(repositories);if(allReposActive()) $('all-repos-refresh').click();if(['merge-history','merge-stats'].includes(state.tab)){clearMergeHistory();showMergeHistory();}}
 };
 try {
   const session=await api('/api/session');

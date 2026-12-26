@@ -6,8 +6,9 @@ const validRepo=r=>typeof r==='string'&&/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.
 const origin=p=>p.mergeOriginAvailable===true&&['autonomous-ai','human-approved'].includes(p.mergeOrigin)?p.mergeOrigin:'unknown';
 const key=(repo,n)=>repo.toLowerCase()+'#'+n;
 const PAGE_LIMIT=10,BATCH_LIMIT=20;
-let epoch=0,view=null,request=null,busy=false;
-const active=()=>!$('merge-history-view').hidden;
+let epoch=0,view=null,request=null,busy=false,choice='all',progress='';
+const active=()=>!$('merge-history-view').hidden||!$('merge-stats-view').hidden;
+const prefixes=['merge-history','merge-stats'];
 
 export function mergeHistoryModel(repos,{repository='all',mode='all'}={}){
   const events=new Map();
@@ -44,7 +45,6 @@ export async function collectMergePages(api,repos,{isActive=()=>true,onProgress=
 }
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function selectedRepos(){
-  const choice=$('merge-history-repo').value;
   return view?.repos.filter(r=>choice==='all'||same(r.repository,choice))||[];
 }
 function pending(repos){
@@ -52,9 +52,9 @@ function pending(repos){
   // with the fewest pages loaded. A failure remains retryable on demand.
   return repos.filter(r=>r.pages<PAGE_LIMIT&&(r.pages===0||r.cursor!==null)).sort((a,b)=>a.pages-b.pages||Number(Boolean(a.error))-Number(Boolean(b.error)));
 }
-export function renderMergeHistory({repos,repository='all',mode='all',container,summary}){
-  const model=mergeHistoryModel(repos,{repository,mode});
-  summary.textContent=`Merged: ${model.merged} · 🤖 AI: ${model.ai} · 👤 Human-approved: ${model.human} · Unknown origin: ${model.unknown}`;
+const summaryText=model=>`Merged: ${model.merged} · 🤖 AI: ${model.ai} · 👤 Human-approved: ${model.human} · Unknown origin: ${model.unknown}`;
+export function renderMergeHistory({repos,repository='all',mode='all',container,summary,model=mergeHistoryModel(repos,{repository,mode})}){
+  summary.textContent=summaryText(model);
   container.replaceChildren();
   let day='';
   for(const event of model.events){
@@ -74,56 +74,80 @@ export function renderMergeHistory({repos,repository='all',mode='all',container,
   if(!model.events.length)container.append(node('li','No matching merges in the loaded pages.','muted small'));
   return model;
 }
+// One in-memory snapshot, selection and pagination cursor set for both main tabs.
+// Origin filtering only changes visible history rows, never overall counts.
 function draw(){
-  if(!view||!active())return;
-  const repos=selectedRepos(),model=renderMergeHistory({repos,mode:$('merge-history-origin').value,container:$('merge-history-results'),summary:$('merge-history-summary')});
+  if(!active())return;
+  for(const prefix of prefixes){
+    $(prefix+'-refresh').disabled=busy;
+    $(prefix+'-more').disabled=busy;
+    $(prefix+'-repo').value=choice;
+    if(!view){$(prefix+'-status').textContent=progress;$(prefix+'-more').hidden=true;}
+  }
+  if(!view)return;
+  const repos=selectedRepos(),mode=$('merge-history-origin').value,model=mergeHistoryModel(repos,{mode});
+  const totals=summaryText(model);
+  $('merge-stats-results').textContent=totals;
+  $('merge-history-summary').textContent=totals;
+  if(!$('merge-history-view').hidden)renderMergeHistory({repos,mode,model,container:$('merge-history-results'),summary:$('merge-history-summary')});
   const scanned=repos.filter(r=>r.pages>0).length,complete=repos.filter(r=>r.pages>0&&r.cursor===null&&!r.error).length;
   const capped=repos.filter(r=>r.pages>=PAGE_LIMIT&&r.cursor!==null).length,errors=repos.filter(r=>r.error);
-  $('merge-history-status').textContent=`${model.events.length} shown · ${scanned}/${repos.length} repositories loaded · ${complete} reached end · ${model.unavailable} unavailable origin records`+
+  const coverage=`${scanned}/${repos.length} repositories loaded · ${complete} reached end · ${model.unavailable} unavailable origin records`+
     (view.truncated?' · repository list incomplete':'')+(capped?` · ${capped} reached page limit`:'')+(errors.length?` · ${errors.length} failed (retry with Load more)`:'')+' · local time · refreshed '+new Date(view.startedAt).toLocaleString();
-  $('merge-history-errors').replaceChildren(...errors.map(r=>node('li',r.repository+': '+r.error)));
-  $('merge-history-more').hidden=!pending(repos).length;
-  $('merge-history-more').disabled=busy;
-  $('merge-history-refresh').disabled=busy;
+  for(const prefix of prefixes){
+    $(prefix+'-status').textContent=(busy?progress+' · ':'')+(prefix==='merge-history'?model.events.length+' shown · ':model.merged+' loaded · ')+coverage;
+    $(prefix+'-errors').replaceChildren(...errors.map(r=>node('li',r.repository+': '+r.error)));
+    $(prefix+'-more').hidden=!pending(repos).length;
+  }
+}
+function setProgress(text){
+  progress=text;
+  // Do not repeatedly rebuild the timeline during network requests.
+  for(const prefix of prefixes)$(prefix+'-status').textContent=text;
 }
 export function clearMergeHistory(){
-  epoch++;view=null;busy=false;
-  $('merge-history-results').replaceChildren();$('merge-history-summary').textContent='';$('merge-history-status').textContent='';
-  $('merge-history-errors').replaceChildren();
-  $('merge-history-repo').replaceChildren(node('option','All repositories'));$('merge-history-repo').options[0].value='all';
-  $('merge-history-origin').value='all';$('merge-history-more').hidden=true;$('merge-history-refresh').disabled=false;
+  epoch++;view=null;busy=false;choice='all';progress='';
+  $('merge-history-results').replaceChildren();$('merge-history-summary').textContent='';$('merge-stats-results').textContent='';
+  $('merge-history-origin').value='all';
+  for(const prefix of prefixes){
+    $(prefix+'-status').textContent='';$(prefix+'-errors').replaceChildren();
+    const opt=node('option','All repositories');opt.value='all';
+    $(prefix+'-repo').replaceChildren(opt);$(prefix+'-repo').value='all';
+    $(prefix+'-more').hidden=true;$(prefix+'-more').disabled=false;$(prefix+'-refresh').disabled=false;
+  }
 }
 async function loadBatch(){
   if(!view||busy||!active())return;
   const current=view,token=epoch,isActive=()=>active()&&token===epoch&&view===current;
-  busy=true;draw();
+  busy=true;progress='Loading merge pages…';draw();
   try{
     await collectMergePages(request,pending(selectedRepos()),{isActive,onProgress:(done,total)=>{
-      if(isActive()){$('merge-history-status').textContent=`Loading merge pages: ${done}/${total} repositories…`;}
+      if(isActive())setProgress(`Loading merge pages: ${done}/${total} repositories…`);
     }});
-  }finally{if(isActive()){busy=false;draw();}}
+  }finally{if(isActive()){busy=false;progress='';draw();}}
 }
 export async function showMergeHistory(){
-  if(!active()||!request||busy)return;
-  if(view){draw();return;}
+  if(!active()||!request)return;
+  if(view||busy){draw();return;}
   const token=++epoch,isActive=()=>active()&&token===epoch;
-  busy=true;$('merge-history-refresh').disabled=true;$('merge-history-status').textContent='Loading repository list…';
+  busy=true;progress='Loading repository list…';draw();
   try{
     const result=await request('/api/repos?coverage=1');
     if(!Array.isArray(result?.repositories))throw new Error('Repository list unavailable.');
     if(!isActive())return;
     const names=[...new Map(result.repositories.filter(r=>validRepo(r?.fullName)).map(r=>[r.fullName.toLowerCase(),r.fullName])).values()];
     view={startedAt:Date.now(),repos:names.map(repository=>({repository,pulls:[],cursor:null,pages:0,error:''})),truncated:result.truncated!==false};
-    const select=$('merge-history-repo');
-    for(const name of names){const opt=node('option',name);opt.value=name;select.append(opt);}
+    for(const prefix of prefixes)for(const name of names){const opt=node('option',name);opt.value=name;$(prefix+'-repo').append(opt);}
     busy=false;await loadBatch();
-  }catch(error){if(isActive())$('merge-history-status').textContent='Merge history unavailable: '+error.message;}
-  finally{if(isActive()){busy=false;$('merge-history-refresh').disabled=false;}}
+  }catch(error){if(isActive())setProgress('Merge history unavailable: '+error.message);}
+  finally{if(isActive()){busy=false;draw();}}
 }
 export function initMergeHistory(api){
   request=api;
-  $('merge-history-refresh').onclick=()=>{clearMergeHistory();showMergeHistory();};
-  $('merge-history-more').onclick=loadBatch;
-  $('merge-history-repo').onchange=draw;
+  for(const prefix of prefixes){
+    $(prefix+'-refresh').onclick=()=>{clearMergeHistory();return showMergeHistory();};
+    $(prefix+'-more').onclick=loadBatch;
+    $(prefix+'-repo').onchange=()=>{choice=$(prefix+'-repo').value;draw();};
+  }
   $('merge-history-origin').onchange=draw;
 }
