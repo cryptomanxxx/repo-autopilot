@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repo Autopilot</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/dashboard.css?v=all-open-pulls-v1"><link rel="stylesheet" href="/chat.css?v=research-99"><link rel="stylesheet" href="/research.css?v=inline-progress"><script type="module" src="/chat.js?v=all-open-pulls-v1"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repo Autopilot</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/dashboard.css?v=all-open-status-v2"><link rel="stylesheet" href="/chat.css?v=research-99"><link rel="stylesheet" href="/research.css?v=inline-progress"><script type="module" src="/chat.js?v=all-open-status-v2"></script></head>
 <body><main>
 <header><span class="eyebrow">REPO AUTOPILOT</span><div class="title-row"><h1>Repo Autopilot</h1><button id="logout" class="secondary" hidden>Sign out</button></div><p id="account" class="muted">Loading…</p>
 <div id="repo-bar" class="repo-bar" hidden><label for="repo-picker">Repository</label><div class="repo-row"><select id="repo-picker"></select><button type="button" id="repo-reload" class="secondary">Reload list</button></div><p class="small"><a id="repo-link" target="_blank" rel="noopener noreferrer" hidden></a></p><p class="muted small">Only repositories where the Repo Autopilot GitHub App is installed are listed. <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer">Add repositories</a></p></div><a id="login" class="button" href="/auth/login" hidden>Sign in with GitHub</a></header>
@@ -8,8 +8,13 @@
 <label class="filter-label"><input type="checkbox" id="all-repos" aria-controls="all-repos-view"> All repositories · open PRs</label>
 <section id="all-repos-view" hidden>
 <div class="toolbar"><h2>Open pull requests · all repositories</h2><button type="button" class="secondary" id="all-repos-refresh">Refresh all</button></div>
-<p class="muted small">All accessible repositories, including older open PRs. Manual refresh; open a PR for its live CI, Codex and merge details.</p>
-<p id="all-repos-status" role="status" class="muted"></p><div id="all-repos-results" class="compact-list"></div>
+<p class="muted small">All accessible repositories, including older open PRs. CI, Codex and merge readiness use the same evidence as the repository dashboard. Manual refresh.</p>
+<div id="all-repos-summary" class="summary"></div>
+<p id="all-repos-status" role="status" class="muted small"></p>
+<label class="filter-label">Show <select id="all-repos-filter"><option value="all">All open</option><option value="ready">Ready to merge</option><option value="attention">Needs attention</option><option value="unknown">Unverified / not loaded</option></select></label>
+<div id="all-repos-results"></div>
+<p id="all-repos-empty" class="muted" hidden></p>
+<button type="button" class="secondary more" id="all-repos-more" hidden>Load more PR statuses</button>
 </section>
 <div id="single-repo-dashboard">
 <div class="toolbar"><div id="summary" class="summary"></div><button type="button" id="refresh" class="secondary">Refresh</button></div>

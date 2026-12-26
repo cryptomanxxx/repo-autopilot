@@ -1,4 +1,4 @@
-import {initAllRepos,clearAllRepos,allReposActive} from './all-repos.js?v=1';
+import {initAllRepos,clearAllRepos,allReposActive} from './all-repos.js?v=2';
 import {renderAgents} from './ars-agents-view.js';
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
