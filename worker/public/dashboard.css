@@ -79,3 +79,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .merge-origin.origin-ai{color:#d5a6ff}.merge-origin.origin-human{color:#9fc0ff}
 .post-merge-summary .post-merge-sub{align-items:inherit;text-align:inherit;gap:2px;max-width:100%;width:100%;border-top:1px solid #2a3c55;padding-top:4px}
 .post-merge-summary .ci-unknown{color:#a8b7cc}
+
+
+/* Open cross-repository PR list: preserve touch targets and wrap long repo/PR names. */
+#all-repos-view h3{overflow-wrap:anywhere;padding:0 12px}
+#all-repos{width:20px;height:20px;flex:none}
+label:has(>#all-repos){min-height:44px;margin-bottom:12px}
+.all-repos-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px 16px;min-height:44px}
+.all-repos-row>a:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.all-repos-row>a:last-child{flex:none}
+.all-repos-row+.all-repos-row{border-top:1px solid #2a3c55}

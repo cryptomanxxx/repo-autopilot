@@ -1,0 +1,7 @@
+# Dashboard: all repositories, open pull requests
+
+Select **All repositories · open PRs** in Dashboard for a read-only list of open PRs grouped by repository. Unlike the selected-repository dashboard sample, this queries the GitHub open-only endpoint, including draft and older open PRs. Each item links to the PR on GitHub and to the exact repository/PR's existing Dashboard details; merges, CI and Codex actions remain in the selected-repository view.
+
+The list uses the existing signed-in session and installation repository list. Requests are bounded to three parallel repository scans, 100 PRs per page, ten pages per repository. Partial failures, pagination limits and installation-list truncation explicitly mark the coverage incomplete. Refresh manually; the aggregate does not poll automatically, invoke an AI model or add any infrastructure or paid fallback. It uses existing Worker/GitHub request quotas (normally one open-PR page per repository). A scan is an observation over multiple requests, not an atomic snapshot. Returning to the original Dashboard cancels further aggregate requests and clears its results.
+
+Merge decision provenance already uses the exact v1 trailer documented in [RA-MERGE-ORIGIN.md](RA-MERGE-ORIGIN.md). Autonomous research coordinators should use it in the actual GitHub squash merge message, not PR text. This Dashboard change neither alters the provenance parser nor creates any merge authority.
