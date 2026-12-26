@@ -77,3 +77,29 @@ test('Merged by displays only recorded merge decisions, with full provenance in 
   }
  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
 });
+
+test('open-only aggregate uses shared CI, Codex and findings columns with scoped details link and no write actions',()=>{
+  const previous=globalThis.document;
+  const make=tag=>({tag,children:[],dataset:{},append(...nodes){this.children.push(...nodes);},
+    replaceChildren(...nodes){this.children=nodes;},querySelectorAll(){return [];},setAttribute(){}});
+  globalThis.document={createElement:make};
+  try{
+    const pr={number:3,title:'Example',state:'open',headSha:'a'.repeat(40),ci:'success',
+      readiness:{state:'ready',label:'Ready to merge',reasons:[]},codex:{state:'clear',commit:'a'.repeat(40),label:'Clear'},
+      progress:{reviewCount:1,updatesAfterReview:2,findings:{incomplete:false,p1:0,p2:1,items:[]}}};
+    const container=make('div');
+    renderPulls(container,[pr],{openOnly:true,dashboardUrl:()=>'/?repo=owner%2Fone#pr-3'});
+    const [head,row]=container.children;
+    assert.deepEqual(head.children.map(n=>n.textContent),['PR','Merge','PR CI','Codex','#Reviews','#Commits','#P1','#P2']);
+    const cells=row.children[0].children;
+    assert.equal(cells.length,9);
+    assert.equal(cells[2].children[1].textContent,'✅ Passed');
+    assert.equal(cells[3].children[1].textContent,'✅ Latest commit clear');
+    assert.equal(cells[7].children[1].textContent,'1');
+    const details=row.children[1];
+    assert.equal(details.children[0].children[0].href,'/?repo=owner%2Fone#pr-3');
+    assert.ok(!details.children.some(n=>n.className==='merge-bar'));
+    assert.match(css,/\.all-repos-table\{container-type:inline-size\}/);
+    assert.match(css,/@container\(max-width:950px\)\{\s*\.all-repos-table \.pr-summary\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});
