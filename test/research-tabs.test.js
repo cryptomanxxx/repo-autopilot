@@ -80,58 +80,12 @@ test('Merge Statistics is a top-level sibling of Autonomous Research, not a rese
  assert.doesNotMatch(research,/id="merge-history-results"/);
 });
 
-test('standalone Merge Statistics loads, refreshes and switches repository while Research is hidden',async()=>{
- const {startDashboard,showMergeStatistics,loadDashboard,setRepository}=await import('../worker/public/dashboard.js');
- const nodes=new Map();
- const make=()=>({children:[],dataset:{},hidden:false,disabled:false,value:'all',textContent:'',
-   replaceChildren(...children){this.children=children;this.textContent='';},
-   append(...children){this.children.push(...children);},prepend(...children){this.children.unshift(...children);},
-   querySelectorAll(){return [];},querySelector(){return null;},setAttribute(){},addEventListener(){}});
- const get=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id);};
- const previous={document:globalThis.document,Option:globalThis.Option,setInterval:globalThis.setInterval};
- globalThis.document={getElementById:get,createElement:make,addEventListener(){}};
- globalThis.Option=function(text,value){this.text=text;this.value=value;};
- globalThis.setInterval=()=>0;
- let repo='owner/alpha',fail=false,release,hold=false;const calls=[];
- const whenIdle=async()=>{for(let i=0;i<100&&get('merge-stats-refresh').disabled;i++)await new Promise(r=>setImmediate(r));assert.equal(get('merge-stats-refresh').disabled,false);};
- const totals=()=>get('merge-stats-results').children[0]?.textContent;
- try {
-  get('research-view').hidden=true;get('dashboard-view').hidden=true;get('merge-stats-view').hidden=false;
-  startDashboard(async path=>{
-   calls.push(path);
-   if(path==='/api/connections')return {connections:[]};
-   const target=new URL(path,'https://example.test').searchParams.get('repo');
-   if(path.startsWith('/api/dashboard/version'))return {version:1};
-   if(path.startsWith('/api/dashboard?')){
-    if(hold){hold=false;await new Promise(r=>{release=r;});}
-    if(fail)throw Error('offline');
-    return {repository:target,pulls:[{number:1,updatedAt:'2026-01-01T00:00:00Z'}],workflows:[],warnings:[],fetchedAt:new Date().toISOString()};
-   }
-   if(path.startsWith('/api/dashboard/pulls/1?'))return {number:1,state:'merged',headSha:'a'.repeat(40),title:'Example',ci:'success',readiness:{state:'merged',label:'Merged',reasons:[]},codex:{state:'clear'},progress:{reviewCount:1},mergeOriginAvailable:true,mergeOrigin:target==='owner/alpha'?'autonomous-ai':'human-approved'};
-   throw Error('Unexpected request '+path);
-  },{isVisible:()=>false,selected:()=>repo});
-  showMergeStatistics();await whenIdle();
-  assert.match(totals(),/Merged: 1 · 🤖 AI: 1 · 👤 Human-approved: 0/);
-  assert.ok(calls.some(p=>p.startsWith('/api/dashboard?repo=owner%2Falpha')));
-  assert.ok(!calls.some(p=>p.includes('research')));
-  const before=calls.length;showMergeStatistics();assert.equal(calls.length,before,'reuses the existing sample');
-  await get('merge-stats-refresh').onclick();
-  assert.ok(calls.some(p=>p.includes('fresh=1')));
-  fail=true;await get('merge-stats-refresh').onclick();
-  assert.match(get('merge-stats-results').children.at(-1).textContent,/Earlier snapshot/);
-  fail=false;hold=true;const oldLoad=loadDashboard({fresh:true});
-  for(let i=0;i<100&&!release;i++)await new Promise(r=>setImmediate(r));
-  assert.ok(release);
-  repo='owner/beta';setRepository();
-  assert.equal(get('merge-stats-results').children.length,0);
-  assert.equal(get('merge-stats-refresh').disabled,true);
-  release();await oldLoad;await whenIdle();
-  assert.match(totals(),/Merged: 1 · 🤖 AI: 0 · 👤 Human-approved: 1/);
-  assert.ok(calls.some(p=>p.startsWith('/api/dashboard?repo=owner%2Fbeta')));
-  assert.equal(get('summary').children[0].textContent,'owner/beta');
-  get('merge-stats-view').hidden=true;
-  const count=calls.length;showMergeStatistics();await loadDashboard();assert.equal(calls.length,count);
- } finally {
-  for(const [key,value] of Object.entries(previous))if(value===undefined)delete globalThis[key];else globalThis[key]=value;
- }
+test('Merge Statistics is wired to shared merge history, not the Dashboard sample',()=>{
+ const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');
+ const chat=readFileSync(new URL('../worker/public/chat.js',import.meta.url),'utf8');
+ const dashboard=readFileSync(new URL('../worker/public/dashboard.js',import.meta.url),'utf8');
+ const panel=html.split('<section id="merge-stats-view"')[1].split('</section>')[0];
+ for(const id of ['merge-stats-repo','merge-stats-status','merge-stats-errors','merge-stats-more'])assert.match(panel,new RegExp('id="'+id+'"'));
+ assert.match(chat,/if\(tab==='merge-stats'\|\|tab==='merge-history'\) showMergeHistory\(\)/);
+ assert.doesNotMatch(dashboard,/merge-stats|showMergeStatistics|mergeStatsVisible/);
 });

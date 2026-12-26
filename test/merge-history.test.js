@@ -76,3 +76,61 @@ test('timeline uses safe text and repo-scoped GitHub links, with unknown evidenc
     assert.match(summary.textContent,/Unknown origin: 1/);
   }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });
+
+test('both main tabs share loaded pages, count totals, repo selection, refresh and pagination',async()=>{
+  const {initMergeHistory,showMergeHistory,clearMergeHistory}=await import('../worker/public/merge-history.js');
+  const original=globalThis.document,nodes=new Map();
+  const make=()=>({children:[],dataset:{},hidden:false,disabled:false,value:'all',textContent:'',append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;this.textContent='';}});
+  const get=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id);};
+  globalThis.document={createElement:make,getElementById:get};
+  const calls=[];let hold=false,release,fail=false;
+  const switchTab=tab=>{get('merge-history-view').hidden=tab!=='history';get('merge-stats-view').hidden=tab!=='stats';};
+  const sameTotals=pattern=>{
+    assert.equal(get('merge-history-summary').textContent,get('merge-stats-results').textContent);
+    assert.match(get('merge-stats-results').textContent,pattern);
+  };
+  try{
+    clearMergeHistory();switchTab('stats');
+    initMergeHistory(async path=>{
+      calls.push(path);
+      if(path==='/api/repos?coverage=1'){
+        if(hold){hold=false;await new Promise(r=>{release=r;});}
+        if(fail)throw Error('offline');
+        return {repositories:[{fullName:'owner/a'},{fullName:'owner/b'}],truncated:false};
+      }
+      const params=new URL(path,'https://example.test').searchParams,repository=params.get('repo'),after=params.get('after');
+      if(repository==='owner/a')return {repository,pulls:[event(after?2:1,at,'autonomous-ai')],nextCursor:after?null:'a1'};
+      return {repository,pulls:[event(1,at,'human-approved')],nextCursor:null};
+    });
+    await showMergeHistory();sameTotals(/Merged: 2 · 🤖 AI: 1 · 👤 Human-approved: 1/);
+    assert.equal(calls.length,3);assert.equal(get('merge-stats-repo').children.length,3);
+    assert.match(get('merge-stats-status').textContent,/2\/2 repositories loaded/);
+    switchTab('history');await showMergeHistory();assert.equal(calls.length,3);
+    sameTotals(/Merged: 2/);assert.equal(get('merge-history-results').children.length,3);
+    get('merge-history-origin').value='autonomous-ai';get('merge-history-origin').onchange();
+    sameTotals(/Merged: 2/);assert.equal(get('merge-history-results').children.length,2);
+    get('merge-history-repo').value='owner/a';get('merge-history-repo').onchange();
+    assert.equal(get('merge-stats-repo').value,'owner/a');sameTotals(/Merged: 1 · 🤖 AI: 1 · 👤 Human-approved: 0/);
+    switchTab('stats');await showMergeHistory();
+    await get('merge-stats-more').onclick();sameTotals(/Merged: 2 · 🤖 AI: 2/);assert.equal(calls.length,4);
+    assert.equal(get('merge-history-more').hidden,true);
+    get('merge-stats-repo').value='all';get('merge-stats-repo').onchange();
+    assert.equal(get('merge-history-repo').value,'all');sameTotals(/Merged: 3 · 🤖 AI: 2 · 👤 Human-approved: 1/);
+    switchTab('history');await showMergeHistory();assert.equal(calls.length,4);
+    assert.equal(get('merge-history-results').children.length,3);
+    // Refresh from either tab restarts the same scan; switching mid-request does not duplicate it.
+    hold=true;const refresh=get('merge-history-refresh').onclick();
+    assert.equal(get('merge-stats-refresh').disabled,true);
+    switchTab('stats');await showMergeHistory();assert.equal(calls.length,5);
+    release();await refresh;sameTotals(/Merged: 2 · 🤖 AI: 1/);assert.equal(calls.length,7);
+    fail=true;await get('merge-stats-refresh').onclick();
+    assert.match(get('merge-history-status').textContent,/unavailable: offline/);
+    assert.equal(get('merge-stats-status').textContent,get('merge-history-status').textContent);
+    assert.equal(get('merge-stats-results').textContent,'');
+    // Leaving the pair/signing out fences delayed data.
+    fail=false;hold=true;const late=get('merge-stats-refresh').onclick();
+    clearMergeHistory();switchTab('none');release();await late;
+    assert.equal(get('merge-stats-results').textContent,'');assert.equal(get('merge-history-summary').textContent,'');
+    assert.equal(calls.length,9);
+  }finally{clearMergeHistory();if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});

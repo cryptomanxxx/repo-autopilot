@@ -1,4 +1,3 @@
-import {mergeOriginStats} from './merge-origin.js';
 import {renderSummary,renderPulls,renderWorkflows,applyFilters,mergeBlocker,el,link} from './dashboard-view.js?v=merge-origin-column-v3';
 
 import {renderResearch,researchModel} from './research-view.js?v=research-99';
@@ -59,12 +58,11 @@ function openPending() {
 }
 
 export async function loadDashboard({fresh=false,research=false}={}) {
-  if(loading||!api||($('dashboard-view').hidden&&!mergeStatsVisible()&&(!research||$('research-view').hidden))) return;
+  if(loading||!api||($('dashboard-view').hidden&&(!research||$('research-view').hidden))) return;
   const epoch=researchEpoch;
   loading=true;researchLoading=true;researchError=false;
   $('research-refresh').disabled=true;
   if(!$('research-view').hidden) showResearch();
-  showMergeStatistics({load:false});
   $('refresh').disabled=true;
   const load=++loads;
   // Every request of one load uses the repository selected when it started.
@@ -84,7 +82,6 @@ export async function loadDashboard({fresh=false,research=false}={}) {
     if(typeof overview.repository!=='string'||overview.repository.toLowerCase()!==target.toLowerCase())throw new Error('Dashboard repository mismatch.');
     researchSnapshot={repository:target,overview,details:extra?pulls.slice(0,-1):pulls,failed:false,invalidated:false};
     if(!$('research-view').hidden) showResearch();
-    showMergeStatistics({load:false});
     version=seen>0?seen:version;
     data={...overview,pulls,warnings:[...overview.warnings,...pulls.flatMap(pr=>pr.warnings||[])]};
     // The summary counts the recent pull requests only, not a linked older one shown below them.
@@ -105,7 +102,6 @@ export async function loadDashboard({fresh=false,research=false}={}) {
       if(researchSnapshot) researchSnapshot={...researchSnapshot,failed:true};
       status(data?`Refresh failed; showing earlier data. ${error.message}`:error.message);
       if(!$('research-view').hidden) showResearch();
-      showMergeStatistics({load:false});
     }
   } finally {
     // Connected apps do not depend on GitHub, so they load even when the dashboard data fails, and the
@@ -113,7 +109,6 @@ export async function loadDashboard({fresh=false,research=false}={}) {
     loadConnections();
     loading=false;researchLoading=false;lastLoad=Date.now();$('refresh').disabled=false;$('research-refresh').disabled=false;
     if(!$('research-view').hidden) showResearch();
-    showMergeStatistics({load:false});
     // The repository changed while loading, or a merge finished during it: load again.
     if(target!==repository()||reloadAfter||epoch!==researchEpoch) {reloadAfter=false;lastLoad=0;loadDashboard();}
   }
@@ -217,7 +212,6 @@ export function setRepository() {
   $('more-pulls').hidden=true;$('more-runs').hidden=true;
   for(const id of ['summary','pulls','workflows']) $(id).replaceChildren();
   $('scope').textContent='';$('data-age').textContent='';status('');
-  showMergeStatistics({load:false});
   loadDashboard();
 }
 
@@ -231,7 +225,6 @@ export function startDashboard(request,{isVisible,selected}) {
   $('research-plan-refresh').onclick=()=>loadResearchPlan();
   $('research-plan-more').onclick=()=>loadResearchPlan({more:true});
   $('activity-refresh').onclick=()=>loadDashboard({fresh:true,research:true});
-  $('merge-stats-refresh').onclick=()=>loadDashboard({fresh:true});
   $('research-period').onchange=()=>showResearch();
   $('copy-mcp').onclick=async()=>{try {await navigator.clipboard.writeText($('mcp-url').textContent);status('Connector address copied.');} catch {status('Select the address and copy it.');}};
   // A load already running finishes first; the larger list is loaded right after it.
@@ -259,22 +252,6 @@ export function showPull(number) {
   if(data&&!loading) openPending();
 }
 
-// Independent main tab: reuse the dashboard sample, without entering research or starting polling.
-function mergeStatsVisible(){return !$('merge-stats-view').hidden;}
-export function showMergeStatistics({load=true}={}) {
-  if(!mergeStatsVisible())return;
-  const target=$('merge-stats-results');
-  $('merge-stats-refresh').disabled=loading;
-  if(researchSnapshot?.repository?.toLowerCase()===repository().toLowerCase()){
-    const totals=mergeOriginStats(researchSnapshot.details);
-    target.replaceChildren(el('p',`Merged: ${totals.merged} · 🤖 AI: ${totals.ai} · 👤 Human-approved: ${totals.human} · Unknown origin: ${totals.unknown}`),el('p',`Sample: ${researchSnapshot.details.length} PRs; ${totals.unavailable} unavailable details. Loaded ${researchSnapshot.overview.fetchedAt}.`,'muted small'));
-    if(researchSnapshot.invalidated||researchSnapshot.failed)target.append(el('p','Earlier snapshot — refresh recommended.','muted small'));
-  }else{
-    target.textContent=loading?'Loading sample…':researchError?'Sample unavailable; refresh to retry.':'No sample loaded.';
-    if(load&&!loading&&!researchError&&repository())loadDashboard();
-  }
-}
-
 // Research views share the bounded dashboard sample. Activity requests it on entry if absent.
 export function showResearch({ageOnly=false}={}) {
   let capacityModel=null;
@@ -300,7 +277,6 @@ export function showResearch({ageOnly=false}={}) {
 function invalidateResearch() {
   if(researchSnapshot) researchSnapshot={...researchSnapshot,invalidated:true};
   if(!$('research-view').hidden) showResearch();
-  showMergeStatistics({load:false});
 }
 export function clearResearch() {
   clearCapacityScenario();
@@ -309,7 +285,7 @@ export function clearResearch() {
   planPageError='';planPending=null;planEpoch++;planSnapshot=null;planVersion=null;planLoading=false;planLastLoad=0;
   updateCapacityObservation(null);
   $('activity-results').replaceChildren();$('activity-status').textContent='';
-  $('research-results').replaceChildren();$('research-status').textContent='';$('merge-stats-results').replaceChildren();$('merge-stats-refresh').disabled=false;
+  $('research-results').replaceChildren();$('research-status').textContent='';
   resetResearchPlanView($('research-plan-results'));$('research-plan-results').replaceChildren();$('research-plan-status').textContent='';
   $('research-plan-page-message').textContent='';$('research-plan-more').hidden=true;
 }

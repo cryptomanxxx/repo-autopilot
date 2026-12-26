@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repo Autopilot</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/dashboard.css?v=all-open-status-v2"><link rel="stylesheet" href="/chat.css?v=research-99"><link rel="stylesheet" href="/research.css?v=merge-history-v1"><script type="module" src="/chat.js?v=merge-history-v1"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repo Autopilot</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/dashboard.css?v=all-open-status-v2"><link rel="stylesheet" href="/chat.css?v=research-99"><link rel="stylesheet" href="/research.css?v=merge-history-v1"><script type="module" src="/chat.js?v=shared-merge-stats-v2"></script></head>
 <body><main>
 <header><span class="eyebrow">REPO AUTOPILOT</span><div class="title-row"><h1>Repo Autopilot</h1><button id="logout" class="secondary" hidden>Sign out</button></div><p id="account" class="muted">Loading…</p>
 <div id="repo-bar" class="repo-bar" hidden><label for="repo-picker">Repository</label><div class="repo-row"><select id="repo-picker"></select><button type="button" id="repo-reload" class="secondary">Reload list</button></div><p class="small"><a id="repo-link" target="_blank" rel="noopener noreferrer" hidden></a></p><p class="muted small">Only repositories where the Repo Autopilot GitHub App is installed are listed. <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer">Add repositories</a></p></div><a id="login" class="button" href="/auth/login" hidden>Sign in with GitHub</a></header>
@@ -26,7 +26,13 @@
 <p class="muted small">Claude and ChatGPT can read this dashboard's status, without changing anything, when you add this address as a custom connector: <code id="mcp-url"></code> <button type="button" id="copy-mcp" class="secondary small-button">Copy</button></p>
 <div id="connections" class="compact-list"></div>
 </div></section>
-<section id="merge-stats-view" role="tabpanel" aria-labelledby="tab-merge-stats" hidden><div class="toolbar"><h2>Merge Statistics</h2><button type="button" class="secondary" id="merge-stats-refresh">Refresh sample</button></div><p class="muted small">Selected repository · up to 30 recently updated PRs in the existing Dashboard sample. Recorded merge decision, not a verified identity. Unmarked historical merges stay unknown; this is not all-time history.</p><div id="merge-stats-results" role="status"></div></section>
+<section id="merge-stats-view" role="tabpanel" aria-labelledby="tab-merge-stats" hidden>
+<div class="toolbar"><h2>Merge Statistics</h2><button type="button" class="secondary" id="merge-stats-refresh">Refresh</button></div>
+<p class="muted small">Same loaded merge pages and repository selection as Merge History. Counts include all origins; these are not all-time totals.</p>
+<div class="merge-history-filters"><label class="filter-label">Repository <select id="merge-stats-repo"><option value="all">All repositories</option></select></label></div>
+<p id="merge-stats-results" class="summary"></p><p id="merge-stats-status" class="muted small" role="status"></p><ul id="merge-stats-errors" class="muted small"></ul>
+<button type="button" class="secondary more" id="merge-stats-more" hidden>Load more merge pages</button>
+</section>
 <section id="merge-history-view" role="tabpanel" aria-labelledby="tab-merge-history" hidden>
 <div class="toolbar"><h2>Merge History</h2><button type="button" class="secondary" id="merge-history-refresh">Refresh</button></div>
 <p class="muted small">Merged PRs from connected repositories, newest merge first within loaded pages. GitHub pages are ordered by last update; load more to extend coverage. Recorded merge decision, not a verified identity.</p>
