@@ -65,7 +65,7 @@ test('cloud region selector is illustrative and cannot authorize alternate regio
 test('Merge Statistics is a top-level sibling of Autonomous Research, not a research subtab',()=>{
  const html=readFileSync(new URL('../worker/public/index.html',import.meta.url),'utf8');
  const mainTabs=html.split('<div id="tabs"')[1].split('</div>')[0];
- assert.deepEqual([...mainTabs.matchAll(/id="tab-([^"]+)"/g)].map(m=>m[1]),['dashboard','chat','merge-stats','research']);
+ assert.deepEqual([...mainTabs.matchAll(/id="tab-([^"]+)"/g)].map(m=>m[1]),['dashboard','chat','merge-stats','merge-history','research']);
  assert.match(mainTabs,/id="tab-merge-stats" aria-controls="merge-stats-view"/);
  const research=html.split('<section id="research-view"')[1];
  assert.doesNotMatch(research,/id="(?:research-(?:tab|panel)-merge-stats|merge-stats-results|merge-stats-refresh)"/);
@@ -73,6 +73,11 @@ test('Merge Statistics is a top-level sibling of Autonomous Research, not a rese
  assert.match(panel,/role="tabpanel" aria-labelledby="tab-merge-stats" hidden/);
  assert.match(panel,/id="merge-stats-refresh"/);assert.match(panel,/id="merge-stats-results"/);
  assert.equal(researchSection('merge-stats'),'overview');
+ assert.match(mainTabs,/id="tab-merge-history" aria-controls="merge-history-view"/);
+ const mergeHistory=html.split('<section id="merge-history-view"')[1].split('</section>')[0];
+ assert.match(mergeHistory,/role="tabpanel" aria-labelledby="tab-merge-history" hidden/);
+ assert.match(mergeHistory,/id="merge-history-repo"/);assert.match(mergeHistory,/id="merge-history-origin"/);
+ assert.doesNotMatch(research,/id="merge-history-results"/);
 });
 
 test('standalone Merge Statistics loads, refreshes and switches repository while Research is hidden',async()=>{

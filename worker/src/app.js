@@ -1,3 +1,4 @@
+import {mergeHistoryPage,validMergeCursor} from './merge-history.js';
 import {openPullPage} from './open-pulls.js';
 import {mergeOriginTrailer} from '../public/merge-origin.js';
 import {validateForumDraft} from './ars-forum-store.js';
@@ -258,6 +259,12 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     if(!requested||!/^(?:[1-9]|10)$/.test(page))throw new UserError(400,'Invalid open pull request page.');
     const repository=await resolveRepository(requested,access);
     return json(200,await openPullPage(github(repository),repository,Number(page)));
+  });
+  if(request.method==='GET'&&url.pathname==='/api/merge-history') return run(async()=>{
+    const requested=url.searchParams.get('repo'),after=url.searchParams.get('after');
+    if(!requested||!validMergeCursor(after))throw new UserError(400,'Invalid merge history request.');
+    const repository=await resolveRepository(requested,access);
+    return json(200,await mergeHistoryPage({repository,token:session.token,after,fetchImpl}));
   });
   // The version is only a counter moved by webhooks, so it needs no GitHub request.
   if(request.method==='GET'&&url.pathname==='/api/dashboard/version') {
