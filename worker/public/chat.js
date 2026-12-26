@@ -1,3 +1,4 @@
+import {initAllRepos,clearAllRepos,allReposActive} from './all-repos.js?v=1';
 import {renderAgents} from './ars-agents-view.js';
 import {initCloudStatus,clearCloudStatus} from './cloud-status-view.js?v=cloud-key-evidence';
 import {initCloudSimulation,clearCloudSimulation} from './cloud-simulation.js?v=cloud-05a';
@@ -48,6 +49,7 @@ async function chatStream(body,onStep,onDelta=()=>{}) {
 }
 
 function showSignedOut(message) {
+  clearAllRepos();
   $('account').textContent=message;$('login').hidden=false;$('logout').hidden=true;state.tab=null;$('research-view').hidden=true;$('merge-stats-view').hidden=true;clearResearch();clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
   for(const id of ['tabs','chat','dashboard-view','research-view','merge-stats-view','repo-bar']) $(id).hidden=true;
 }
@@ -64,7 +66,8 @@ function showTab(tab,{hash}={}) {
     $(panel).hidden=name!==tab;$(`tab-${name}`).setAttribute('aria-selected',String(name===tab));
   }
   history.replaceState(null,'',hash??(tab==='chat'?chatHash():tab==='research'?'#research':tab==='merge-stats'?'#merge-stats':'#dashboard'));
-  if(tab==='dashboard') showDashboard();
+  if(tab!=='dashboard')clearAllRepos();
+  if(tab==='dashboard'&&!allReposActive()) showDashboard();
   if(tab==='merge-stats') showMergeStatistics();
   if(tab==='research'){showResearch();refreshForum();}
 }
@@ -286,6 +289,7 @@ async function loadRepos(fresh=false) {
 function selectRepository(name,{keepConversation=false}={}) {
   addRepoOption(name);
   if(sameRepo(name,state.repository)) return;
+  clearAllRepos();
   state.repository=name;
   clearForum();clearDare();clearSymphony();clearSafety();clearCloudSimulation();clearCloudStatus();
   try {localStorage.setItem('autopilot-repo',name);} catch {}
@@ -429,13 +433,13 @@ $('tab-dashboard').onclick=()=>showTab('dashboard');
 $('tab-chat').onclick=()=>showTab('chat');
 $('tab-research').onclick=()=>showTab('research');
 $('tab-merge-stats').onclick=()=>showTab('merge-stats');
-$('repo-picker').onchange=()=>{if(state.busy) $('repo-picker').value=state.repository;else selectRepository($('repo-picker').value);};
+$('repo-picker').onchange=()=>{if(state.busy) $('repo-picker').value=state.repository;else {clearAllRepos();selectRepository($('repo-picker').value);showDashboard();}};
 $('repo-reload').onclick=async()=>{
   setBusy(true);status('Reloading repositories…');
   let repositories=null;
   try {repositories=await loadRepos(true);status('');} catch(error) {status(error.message);}
   finally {setBusy(false);}
-  if(repositories) fillRepos(repositories);
+  if(repositories) {fillRepos(repositories);if(allReposActive()) $('all-repos-refresh').click();}
 };
 try {
   const session=await api('/api/session');
@@ -476,7 +480,8 @@ try {
     initSymphony({api,home:()=>state.home,repository:()=>state.repository,isActive:()=>state.tab==='research',isProbeActive:()=>state.tab==='research'&&cloudTabs.current()==='symphony'});
     initSafety({repository:()=>state.repository});
     initDare({repository:()=>state.repository,isActive:()=>state.tab==='research'});
-    startDashboard(api,{isVisible:()=>state.tab==='dashboard',selected:()=>state.repository});
+    startDashboard(api,{isVisible:()=>state.tab==='dashboard'&&!allReposActive(),selected:()=>state.repository});
+    initAllRepos({api,onSingle:showDashboard});
     // Older chat links used #<conversation>; they still open the chat.
     const hash=location.hash,conversation=/^#(?:chat\/)?([0-9a-f]{32})$/.exec(hash)?.[1]||null,pull=/^#pr-([1-9]\d{0,8})$/.exec(hash)?.[1];
     let saved=null;try {saved=localStorage.getItem('autopilot-tab');} catch {}

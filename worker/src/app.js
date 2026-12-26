@@ -1,3 +1,4 @@
+import {openPullPage} from './open-pulls.js';
 import {mergeOriginTrailer} from '../public/merge-origin.js';
 import {validateForumDraft} from './ars-forum-store.js';
 import {observationRuntimeDiagnostic} from './agent-observation-runtime.js';
@@ -248,9 +249,15 @@ async function route(request,env,config,url,{fetchImpl,now}) {
     return json(200,{...await readCloudStatus(env,repository,now()),...await inspectOciConnection(env,repository)});
   });
   if(request.method==='GET'&&url.pathname==='/api/repos') return run(async()=>{
-    const repositories=await accessibleRepos({...access,fresh:url.searchParams.get('fresh')==='1'});
+    const {list:repositories,truncated}=await readRepos({...access,fresh:url.searchParams.get('fresh')==='1'});
     const home=repositories.some(r=>r.fullName.toLowerCase()===config.repository.toLowerCase())?[]:[{fullName:config.repository,private:false,pushedAt:null}];
-    return json(200,{home:config.repository,repositories:[...home,...repositories]});
+    return json(200,{home:config.repository,repositories:[...home,...repositories],...(url.searchParams.get('coverage')==='1'?{truncated}:{})});
+  });
+  if(request.method==='GET'&&url.pathname==='/api/open-pulls') return run(async()=>{
+    const requested=url.searchParams.get('repo'),page=url.searchParams.get('page')??'1';
+    if(!requested||!/^(?:[1-9]|10)$/.test(page))throw new UserError(400,'Invalid open pull request page.');
+    const repository=await resolveRepository(requested,access);
+    return json(200,await openPullPage(github(repository),repository,Number(page)));
   });
   // The version is only a counter moved by webhooks, so it needs no GitHub request.
   if(request.method==='GET'&&url.pathname==='/api/dashboard/version') {
@@ -308,7 +315,7 @@ async function route(request,env,config,url,{fetchImpl,now}) {
   });
   if(url.pathname==='/api/symphony/cross-request-recover') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
-    if(!body||Object.keys(body).length!==3||body.repository!==config.repository||body.confirmRecovery!==true||typeof body.expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(body.expectedRunId))throw new UserError(400,'Select the home repository, expected run ID and explicitly confirm recovery.');
+    if(!body||Object.keys(body).length!==3||body.repository!==config.repository||body.confirmRecovery!==true||typeof body.expectedRunId!=='string'||!/^[a-f0-9]{32}$/.test(body.expectedRunId))throw new UserError(400,'Select the home repository, expected run ID and explicitly confirm recovery.');
     const lock=randomHex();
     if(!await store.acquireLock('symphony-cross-request-diagnostic',lock,60000))throw new UserError(429,'A diagnostic is already running.');
     try{return json(200,await store.recoverCrossRequestDiagnostic(body.expectedRunId),{'Cache-Control':'no-store'});}
@@ -324,7 +331,7 @@ async function route(request,env,config,url,{fetchImpl,now}) {
   });
   if(url.pathname==='/api/symphony/cross-request-diagnostic') return run(async()=>{
     if(session.login.toLowerCase()!==config.owner)throw new UserError(403,'Owner-only diagnostic.');
-    if(!body||body.repository!==config.repository||!['record','read','finish'].includes(body.phase)|| (body.phase==='record'?Object.keys(body).length!==2||Object.hasOwn(body,'expectedRunId'):Object.keys(body).length!==3||typeof body.expectedRunId!=='string'||! /^[a-f0-9]{32}$/.test(body.expectedRunId)))throw new UserError(400,'Select the home repository, diagnostic phase and expected run ID for read/finish.');
+    if(!body||body.repository!==config.repository||!['record','read','finish'].includes(body.phase)|| (body.phase==='record'?Object.keys(body).length!==2||Object.hasOwn(body,'expectedRunId'):Object.keys(body).length!==3||typeof body.expectedRunId!=='string'||!/^[a-f0-9]{32}$/.test(body.expectedRunId)))throw new UserError(400,'Select the home repository, diagnostic phase and expected run ID for read/finish.');
     const lock=randomHex();
     if(!await store.acquireLock('symphony-cross-request-diagnostic',lock,60000))throw new UserError(429,'A diagnostic is already running.');
     try{return json(200,await store.observationCrossRequestDiagnostic(body.phase,body.expectedRunId),{'Cache-Control':'no-store'});}
